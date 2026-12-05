@@ -336,7 +336,8 @@ export function AccountsList({
                     </div>
                   </div>
                   <div className="flex gap-1">
-                    {account.type === "investment" && (
+                    {/* Gold balances come from the daily price sync */}
+                    {account.type === "investment" && !account.gold_brand && (
                       <Button
                         variant="ghost"
                         size="icon"

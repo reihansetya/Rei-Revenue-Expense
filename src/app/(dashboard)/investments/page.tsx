@@ -1,4 +1,4 @@
-import { getInvestmentAccounts, getInvestmentGainLoss } from "./actions";
+import { getInvestmentAccounts, getInvestmentGainLoss, getLatestGoldPrices } from "./actions";
 import { getInvestmentLogs } from "@/app/(dashboard)/accounts/actions";
 import { InvestmentsList } from "./investments-list";
 import { redirect } from "next/navigation";
@@ -10,10 +10,11 @@ export default async function InvestmentsPage() {
 
   if (!user) redirect("/login");
 
-  const [accounts, gainLoss, logs] = await Promise.all([
+  const [accounts, gainLoss, logs, goldPrices] = await Promise.all([
     getInvestmentAccounts(),
     getInvestmentGainLoss(),
     getInvestmentLogs(),
+    getLatestGoldPrices(),
   ]);
 
   return (
@@ -31,6 +32,7 @@ export default async function InvestmentsPage() {
         initialAccounts={accounts}
         initialGainLoss={gainLoss}
         initialLogs={logs}
+        goldPrices={goldPrices}
       />
     </div>
   );

@@ -4,6 +4,17 @@ import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { InvestmentBalanceLog } from "@/types";
 import { todayWIB } from "@/lib/utils";
+import { parseGrams } from "@/lib/gold";
+
+// Gold fields only apply to investment accounts; anything else is stored as "not gold"
+function readGoldFields(formData: FormData, type: string) {
+  const brand = formData.get("gold_brand") as string | null;
+  const isGold = type === "investment" && (brand === "ANTAM" || brand === "EMASKU");
+  return {
+    gold_brand: isGold ? brand : null,
+    gold_grams: isGold ? parseGrams(formData.get("gold_grams")) ?? 0 : 0,
+  };
+}
 
 export async function getAccounts() {
   const supabase = await createClient();
@@ -44,6 +55,7 @@ export async function createAccount(formData: FormData) {
     balance,
     icon,
     color,
+    ...readGoldFields(formData, type),
   });
 
   if (error) {
@@ -68,7 +80,7 @@ export async function updateAccount(id: string, formData: FormData) {
 
   const { error } = await supabase
     .from("accounts")
-    .update({ name, type, icon, color })
+    .update({ name, type, icon, color, ...readGoldFields(formData, type) })
     .eq("id", id)
     .eq("user_id", user.id);
 

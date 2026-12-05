@@ -33,6 +33,7 @@ import {
 import type { Account } from "@/types";
 import { NumericFormat } from "react-number-format";
 import { todayWIB } from "@/lib/utils";
+import { GOLD_BRANDS } from "@/lib/gold";
 
 interface TransferFormDialogProps {
   accounts: Account[];
@@ -69,6 +70,7 @@ export function TransferFormDialog({ accounts }: TransferFormDialogProps) {
   // Get selected account details
   const fromAccount = accounts.find((acc) => acc.id === fromAccountId);
   const toAccount = accounts.find((acc) => acc.id === toAccountId);
+  const goldAccount = fromAccount?.gold_brand ? fromAccount : toAccount?.gold_brand ? toAccount : null;
 
   async function handleSubmit(formData: FormData) {
     setIsLoading(true);
@@ -241,6 +243,28 @@ export function TransferFormDialog({ accounts }: TransferFormDialogProps) {
               />
             </div>
           </div>
+
+          {/* Gold grams (only when a gold account is involved) */}
+          {goldAccount?.gold_brand && (
+            <div className="space-y-2">
+              <Label htmlFor="gold_grams">
+                Gram emas {GOLD_BRANDS[goldAccount.gold_brand].label} (opsional)
+              </Label>
+              <NumericFormat
+                id="gold_grams"
+                name="gold_grams"
+                inputMode="decimal"
+                placeholder="Contoh: 1 atau 0,5"
+                customInput={Input}
+                decimalSeparator=","
+                decimalScale={4}
+                allowNegative={false}
+              />
+              <p className="text-xs text-muted-foreground">
+                Kosongkan untuk estimasi otomatis dari harga emas terakhir.
+              </p>
+            </div>
+          )}
 
           {/* Date */}
           <div className="space-y-2">

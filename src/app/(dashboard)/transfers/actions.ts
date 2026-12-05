@@ -4,6 +4,7 @@ import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { Transfer } from "@/types";
 import { getTransferType } from "@/lib/utils";
+import { parseGrams } from "@/lib/gold";
 
 /**
  * Mengambil semua transfer milik user yang login
@@ -80,6 +81,8 @@ export async function createTransfer(formData: FormData): Promise<{
   const amount = parseFloat(formData.get("amount") as string);
   const date = formData.get("date") as string;
   const description = formData.get("description") as string;
+  // Empty = estimated by the DB trigger (fill_transfer_gold_grams) for gold accounts
+  const gold_grams = parseGrams(formData.get("gold_grams")) || null;
 
   // Validasi
   if (!from_account_id || !to_account_id) {
@@ -127,6 +130,7 @@ export async function createTransfer(formData: FormData): Promise<{
     description: description || null,
     source: "web",
     transfer_type,
+    gold_grams,
   });
 
   if (error) {

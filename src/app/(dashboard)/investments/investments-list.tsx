@@ -17,16 +17,19 @@ import { UpdateBalanceDialog } from "@/app/(dashboard)/accounts/update-balance-d
 import { updateInvestmentBalance } from "@/app/(dashboard)/accounts/actions";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { GoldHoldings, toGoldHolding } from "./gold-holdings";
 import type {
   Account,
   InvestmentGainLoss,
   InvestmentBalanceLog,
+  GoldPrice,
 } from "@/types";
 
 interface InvestmentsListProps {
   initialAccounts: Account[];
   initialGainLoss: InvestmentGainLoss[];
   initialLogs: InvestmentBalanceLog[];
+  goldPrices: GoldPrice[];
 }
 
 const formatCurrency = (amount: number) =>
@@ -40,18 +43,31 @@ export function InvestmentsList({
   initialAccounts,
   initialGainLoss,
   initialLogs,
+  goldPrices,
 }: InvestmentsListProps) {
   const [updateAccount, setUpdateAccount] = useState<Account | null>(null);
   const router = useRouter();
 
-  const totalGainLoss = initialGainLoss.reduce(
-    (sum, g) => sum + g.total_gain_loss,
-    0,
+  // Gold accounts get their own section, valued live at today's buyback price
+  const goldHoldings = initialAccounts
+    .filter((a) => a.gold_brand)
+    .map((a) =>
+      toGoldHolding(
+        a,
+        initialGainLoss.find((g) => g.account_id === a.id)?.total_invested ?? Number(a.balance),
+        goldPrices,
+      ),
+    );
+  const otherGainLoss = initialGainLoss.filter(
+    (g) => !goldHoldings.some((h) => h.account.id === g.account_id),
   );
-  const totalBalance = initialAccounts.reduce(
-    (sum, a) => sum + Number(a.balance),
-    0,
-  );
+
+  const totalGainLoss =
+    otherGainLoss.reduce((sum, g) => sum + g.total_gain_loss, 0) +
+    goldHoldings.reduce((sum, h) => sum + h.gainLoss, 0);
+  const totalBalance =
+    otherGainLoss.reduce((sum, g) => sum + Number(g.current_balance), 0) +
+    goldHoldings.reduce((sum, h) => sum + h.value, 0);
   const isPositive = totalGainLoss >= 0;
 
   async function handleUpdateBalance(
@@ -135,13 +151,20 @@ export function InvestmentsList({
         </Card>
       </div>
 
-      {/* Per-account Gain/Loss */}
+      {goldHoldings.length > 0 && (
+        <GoldHoldings holdings={goldHoldings} prices={goldPrices} />
+      )}
+
+      {/* Per-account Gain/Loss (non-gold) */}
+      {otherGainLoss.length > 0 && (
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">List Instrument Investasi</CardTitle>
+          <CardTitle className="text-base">
+            {goldHoldings.length > 0 ? "Instrumen Lainnya" : "List Instrument Investasi"}
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {initialGainLoss
+          {otherGainLoss
             .slice()
             .sort(
               (a, b) => Number(b.current_balance) - Number(a.current_balance),
@@ -212,6 +235,7 @@ export function InvestmentsList({
             })}
         </CardContent>
       </Card>
+      )}
 
       {/* Update History */}
       {initialLogs.length > 0 && (

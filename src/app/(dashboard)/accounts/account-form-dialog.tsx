@@ -13,6 +13,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { NumericFormat } from "react-number-format";
+import { GOLD_BRANDS } from "@/lib/gold";
 
 const ACCOUNT_COLORS = [
   "#3B82F6",
@@ -44,6 +45,9 @@ export function AccountFormDialog({
   const [selectedColor, setSelectedColor] = useState(
     defaultValues?.color || "#3B82F6",
   );
+  const [type, setType] = useState<string>(defaultValues?.type || "bank");
+  const [goldBrand, setGoldBrand] = useState<string>(defaultValues?.gold_brand || "none");
+  const isGold = type === "investment" && goldBrand !== "none";
 
   if (!open) return null;
 
@@ -82,7 +86,7 @@ export function AccountFormDialog({
 
           <div className="space-y-2">
             <Label htmlFor="type">Tipe Dompet</Label>
-            <Select name="type" defaultValue={defaultValues?.type || "bank"}>
+            <Select name="type" value={type} onValueChange={(val) => setType(val || "bank")}>
               <SelectTrigger>
                 <SelectValue placeholder="Pilih tipe dompet" />
               </SelectTrigger>
@@ -95,9 +99,63 @@ export function AccountFormDialog({
             </Select>
           </div>
 
+          {type === "investment" && (
+            <div className="space-y-2">
+              <Label htmlFor="gold_brand">Jenis Emas</Label>
+              <Select
+                name="gold_brand"
+                value={goldBrand}
+                onValueChange={(val) => setGoldBrand(val || "none")}
+              >
+                <SelectTrigger>
+                  <SelectValue>
+                    {goldBrand === "none"
+                      ? "Bukan emas"
+                      : GOLD_BRANDS[goldBrand as keyof typeof GOLD_BRANDS].label}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Bukan emas</SelectItem>
+                  {Object.entries(GOLD_BRANDS).map(([brand, { label }]) => (
+                    <SelectItem key={brand} value={brand}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {isGold && (
+            <div className="space-y-2">
+              <Label htmlFor="gold_grams">Total Gram</Label>
+              <NumericFormat
+                id="gold_grams"
+                name="gold_grams"
+                customInput={Input}
+                inputMode="decimal"
+                decimalSeparator=","
+                decimalScale={4}
+                allowNegative={false}
+                placeholder="Contoh: 1 atau 0,5"
+                defaultValue={
+                  defaultValues?.gold_grams
+                    ? String(defaultValues.gold_grams).replace(".", ",")
+                    : undefined
+                }
+                required
+              />
+              <p className="text-xs text-muted-foreground">
+                Saldo dihitung otomatis dari gram × harga buyback setiap hari kerja.
+              </p>
+            </div>
+          )}
+
           {!defaultValues && (
             <div className="space-y-2">
-              <Label htmlFor="balance">Saldo Awal</Label>
+              <Label htmlFor="balance">
+                {isGold ? "Modal (total harga beli)" : "Saldo Awal"}
+              </Label>
               <NumericFormat
                 id="balance"
                 name="balance"

@@ -3,6 +3,7 @@ export type CategoryType = 'income' | 'expense';
 export type TransactionType = 'income' | 'expense' | 'transfer';
 export type TransactionSource = 'web' | 'telegram';
 export type TransferType = 'regular' | 'investment' | 'divestment';
+export type GoldBrand = 'ANTAM' | 'EMASKU';
 
 export interface Profile {
   id: string;
@@ -22,7 +23,17 @@ export interface Account {
   icon: string;
   color: string;
   is_default: boolean;
+  // Gold accounts only (investment with gold_brand set); balance = gold_grams x buyback
+  gold_brand: GoldBrand | null;
+  gold_grams: number;
   created_at: string;
+}
+
+export interface GoldPrice {
+  brand: GoldBrand;
+  price_date: string;
+  sell_price: number;
+  buyback_price: number;
 }
 
 export interface Category {
@@ -87,6 +98,7 @@ export interface Transfer {
   date: string;
   source: string;
   transfer_type: TransferType;
+  gold_grams: number | null;
   created_at: string;
   // Relations (joined dari Supabase)
   from_account?: {
