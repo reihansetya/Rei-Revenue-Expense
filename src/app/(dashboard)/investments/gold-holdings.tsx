@@ -66,10 +66,12 @@ function GainLoss({ amount, pct, size = "sm" }: { amount: number; pct: number; s
   const color =
     amount === 0 ? "text-muted-foreground" : amount > 0 ? "text-emerald-600" : "text-red-600";
   return (
-    <div className={`flex items-center gap-1 ${color} ${size === "lg" ? "text-base font-bold" : "text-xs font-medium"}`}>
-      <Icon className={size === "lg" ? "h-4 w-4" : "h-3.5 w-3.5"} />
-      <FormattedCurrency amount={Math.abs(amount)} showSign sign={amount < 0 ? "-" : "+"} />
-      <span>({formatPct(pct)})</span>
+    <div className={`flex flex-wrap items-center gap-x-1 ${color} ${size === "lg" ? "text-base font-bold" : "text-xs font-medium"}`}>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <Icon className={`shrink-0 ${size === "lg" ? "h-4 w-4" : "h-3.5 w-3.5"}`} />
+        <FormattedCurrency amount={Math.abs(amount)} showSign sign={amount < 0 ? "-" : "+"} />
+      </span>
+      <span className="whitespace-nowrap">({formatPct(pct)})</span>
     </div>
   );
 }
@@ -186,10 +188,10 @@ export function GoldHoldings({
 
       <CardContent className="space-y-4">
         {/* Totals: value first, then P/L, then grams */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-lg bg-amber-500/5 border border-amber-500/20 p-3">
-          <div className="min-w-0">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-3 rounded-lg bg-amber-500/5 border border-amber-500/20 p-3">
+          <div className="min-w-0 col-span-2 sm:col-span-1">
             <p className="text-xs text-muted-foreground">Nilai sekarang</p>
-            <FormattedCurrency amount={totalValue} className="text-lg font-bold block truncate" />
+            <FormattedCurrency amount={totalValue} className="text-xl sm:text-lg font-bold block truncate" />
           </div>
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Untung / Rugi</p>
@@ -199,7 +201,7 @@ export function GoldHoldings({
               size="lg"
             />
           </div>
-          <div className="min-w-0 col-span-2 sm:col-span-1">
+          <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Total emas</p>
             <p className="text-lg font-bold tabular-nums">{formatGrams(totalGrams)} gr</p>
           </div>
@@ -217,7 +219,7 @@ export function GoldHoldings({
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 min-w-0">
-                    <p className="font-medium truncate">{h.account.name}</p>
+                    <p className="font-medium truncate min-w-0">{h.account.name}</p>
                     {brand && (
                       <span className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
                         {brand.label}
@@ -225,14 +227,13 @@ export function GoldHoldings({
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground tabular-nums">
-                    {formatGrams(h.grams)} gr · modal{" "}
-                    <FormattedCurrency amount={h.invested} />
-                    {avgPrice > 0 && (
-                      <>
-                        {" "}(rata-rata <FormattedCurrency amount={Math.round(avgPrice)} />/gr)
-                      </>
-                    )}
+                    {formatGrams(h.grams)} gr · modal <FormattedCurrency amount={h.invested} />
                   </p>
+                  {avgPrice > 0 && (
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      Rata-rata <FormattedCurrency amount={Math.round(avgPrice)} />/gr
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center justify-between sm:justify-end gap-3 border-t sm:border-0 pt-2 sm:pt-0">
                   <div className="flex flex-col sm:items-end gap-0.5">
@@ -267,15 +268,18 @@ export function GoldHoldings({
               Harga belum tersedia. Sinkron otomatis tiap hari kerja pukul 12.00 WIB.
             </p>
           ) : (
-            prices.map((p) => (
-              <div key={p.brand} className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium">{GOLD_BRANDS[p.brand].label}</span>
-                <span className="text-muted-foreground tabular-nums text-right">
-                  Beli <FormattedCurrency amount={p.sell_price} /> · Buyback{" "}
-                  <FormattedCurrency amount={p.buyback_price} className="text-foreground font-medium" />
-                </span>
-              </div>
-            ))
+            <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-1 text-xs tabular-nums">
+              <span />
+              <span className="text-right text-muted-foreground">Beli</span>
+              <span className="text-right text-muted-foreground">Buyback</span>
+              {prices.map((p) => (
+                <div key={p.brand} className="contents">
+                  <span className="font-medium min-w-0">{GOLD_BRANDS[p.brand].label}</span>
+                  <FormattedCurrency amount={p.sell_price} className="text-right text-muted-foreground" />
+                  <FormattedCurrency amount={p.buyback_price} className="text-right font-medium" />
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </CardContent>
