@@ -13,11 +13,13 @@ import {
   ArrowRightLeft,
   TrendingUp,
   CalendarClock,
+  CalendarRange,
 } from "lucide-react";
 import { PWAManualInstall } from "../pwa-manual-install";
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: Home },
+  { name: "Siklus", href: "/cycles", icon: CalendarRange },
   { name: "Transaksi", href: "/transactions", icon: ReceiptText },
   { name: "Transfer", href: "/transfers", icon: ArrowRightLeft },
   { name: "Tagihan", href: "/bills", icon: CalendarClock },

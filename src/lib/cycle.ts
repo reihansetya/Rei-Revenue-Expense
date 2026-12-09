@@ -1,0 +1,87 @@
+// Payday cycle helpers. A cycle runs from the 28th of one month to the 27th of the next (inclusive).
+// Everything works on plain "YYYY-MM-DD" strings on the WIB calendar, never on UTC timestamps.
+
+export const PAYDAY = 28; // every month has a 28th, so cycle starts never need clamping
+export const DATA_START = "2026-03-14"; // first recorded transaction
+export const EARLIEST_CYCLE_START = "2026-02-28"; // cycle containing DATA_START (partial)
+// Default daily jajan targets; the user can override them on the /cycles page (stored per device)
+export const DEFAULT_DAILY_TARGETS = { weekday: 100_000, weekend: 100_000 };
+export type DailyTargets = typeof DEFAULT_DAILY_TARGETS;
+
+const MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const parse = (dateStr: string) => dateStr.split("-").map(Number) as [number, number, number];
+const toUTC = (dateStr: string) => {
+  const [y, m, d] = parse(dateStr);
+  return Date.UTC(y, m - 1, d);
+};
+const fromUTC = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+// Month shift on (year, month) without touching the day
+function ymShift(y: number, m: number, n: number): [number, number] {
+  const total = y * 12 + (m - 1) + n;
+  return [Math.floor(total / 12), (total % 12) + 1];
+}
+
+export function addDays(dateStr: string, n: number): string {
+  return fromUTC(toUTC(dateStr) + n * 86_400_000);
+}
+
+/** Saturday or Sunday (calendar date, timezone-independent). */
+export function isWeekend(dateStr: string): boolean {
+  const dow = new Date(toUTC(dateStr)).getUTCDay();
+  return dow === 0 || dow === 6;
+}
+
+const DAYS_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+
+export function dayNameId(dateStr: string): string {
+  return DAYS_ID[new Date(toUTC(dateStr)).getUTCDay()];
+}
+
+export function targetFor(dateStr: string, targets: DailyTargets): number {
+  return isWeekend(dateStr) ? targets.weekend : targets.weekday;
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((toUTC(to) - toUTC(from)) / 86_400_000);
+}
+
+/** Cycle that contains the given date. */
+export function getCycleRange(dateStr: string): { start: string; end: string } {
+  const [y, m, d] = parse(dateStr);
+  const [sy, sm] = d >= PAYDAY ? [y, m] : ymShift(y, m, -1);
+  const [ey, em] = ymShift(sy, sm, 1);
+  return { start: `${sy}-${pad(sm)}-${pad(PAYDAY)}`, end: `${ey}-${pad(em)}-${pad(PAYDAY - 1)}` };
+}
+
+/** Start of the cycle n cycles away from the given cycle start. */
+export function shiftCycle(start: string, n: number): string {
+  const [y, m] = parse(start);
+  const [ny, nm] = ymShift(y, m, n);
+  return `${ny}-${pad(nm)}-${pad(PAYDAY)}`;
+}
+
+export function cycleLength(start: string): number {
+  return daysBetween(start, getCycleRange(start).end) + 1;
+}
+
+export function isPartialCycle(start: string): boolean {
+  return start < DATA_START;
+}
+
+export function formatDateId(dateStr: string, withYear = true): string {
+  const [y, m, d] = parse(dateStr);
+  return `${d} ${MONTHS_ID[m - 1]}${withYear ? ` ${y}` : ""}`;
+}
+
+export function cycleLabel(start: string): string {
+  return `${formatDateId(start)} – ${formatDateId(getCycleRange(start).end)}`;
+}
+
+/** Short label for chart axes, e.g. "Nov 26" for the cycle starting 28 Nov 2026. */
+export function cycleShortLabel(start: string): string {
+  const [y, m] = parse(start);
+  return `${MONTHS_ID[m - 1]} ${String(y).slice(2)}`;
+}

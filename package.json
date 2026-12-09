@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "tsx --test src/lib/cycle.test.ts",
     "bot": "tsx --env-file=.env scripts/telegram-bot.ts",
     "dev:bot": "tsx --env-file=.env --watch scripts/telegram-bot.ts"
   },
