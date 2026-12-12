@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Account, Category } from "@/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,9 @@ const DEFAULT_FILTERS: FilterState = {
   period: "current",
 };
 
+// How long "Urungkan" stays available after deleting
+const UNDO_MS = 5000;
+
 export function TransactionsList({
   initialTransactions,
   accounts,
@@ -59,34 +62,65 @@ export function TransactionsList({
     currentFilters,
     currentFilters === DEFAULT_FILTERS ? initialTransactions : undefined,
   );
-  const transactions = data?.pages.flat() ?? [];
-  const deleteMutation = useDeleteTransaction();
+  const { mutate: deleteTransaction } = useDeleteTransaction();
+
+  // Delete with undo: a deleted row is hidden at once and only sent to the server
+  // after UNDO_MS, unless "Urungkan" is tapped first.
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const deleteTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  const transactions = (data?.pages.flat() ?? []).filter(
+    (t) => !pendingDeleteIds.has(t.id),
+  );
+
+  // Leaving the page must not drop a delete the user already made: run pending ones now
+  useEffect(() => {
+    const timers = deleteTimers.current;
+    return () => {
+      timers.forEach((timer, id) => {
+        clearTimeout(timer);
+        deleteTransaction(id);
+      });
+      timers.clear();
+    };
+  }, [deleteTransaction]);
 
   // Handle filter change
   const handleFilterChange = (filters: FilterState) => {
     setCurrentFilters(filters);
   };
 
+  function setPending(id: string, pending: boolean) {
+    setPendingDeleteIds((prev) => {
+      const next = new Set(prev);
+      if (pending) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   function handleDelete(id: string) {
-    toast("Hapus transaksi ini?", {
-      closeButton: true,
-      classNames: {
-        toast:
-          "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
-        actionButton:
-          "!bg-destructive hover:!bg-destructive/90 !text-white font-medium px-4",
-        cancelButton:
-          "!bg-secondary hover:!bg-secondary/80 !text-secondary-foreground font-medium px-4",
-      },
+    if (deleteTimers.current.has(id)) return;
+    setPending(id, true);
+
+    const timer = setTimeout(() => {
+      deleteTimers.current.delete(id);
+      // On failure the hook restores the row and shows an error
+      deleteTransaction(id, { onSettled: () => setPending(id, false) });
+    }, UNDO_MS);
+    deleteTimers.current.set(id, timer);
+
+    toast("Transaksi dihapus", {
+      duration: UNDO_MS,
       action: {
-        label: "Hapus",
+        label: "Urungkan",
         onClick: () => {
-          deleteMutation.mutate(id);
+          clearTimeout(deleteTimers.current.get(id));
+          deleteTimers.current.delete(id);
+          setPending(id, false);
         },
-      },
-      cancel: {
-        label: "Batal",
-        onClick: () => {},
       },
     });
   }
@@ -167,7 +201,6 @@ export function TransactionsList({
                     size="icon"
                     className="h-9 w-9 shrink-0 text-destructive hover:text-destructive"
                     onClick={() => handleDelete(transaction.id)}
-                    disabled={deleteMutation.isPending}
                     aria-label="Hapus transaksi"
                   >
                     <Trash2 className="h-4 w-4" />

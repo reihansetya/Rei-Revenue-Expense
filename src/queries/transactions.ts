@@ -202,6 +202,8 @@ export function useDeleteTransaction() {
           queryClient.setQueryData(queryKey, data);
         });
       }
+      // Refetch too: with delete-undo the snapshot may already lack the row
+      queryClient.invalidateQueries({ queryKey: transactionKeys.all });
       toast.error("Gagal menghapus transaksi", { closeButton: true });
     },
     onSuccess: () => {
