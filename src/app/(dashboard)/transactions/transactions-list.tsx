@@ -9,7 +9,8 @@ import { FormattedCurrency } from "@/components/ui/formatted-currency";
 import { TransactionFormDialog } from "./transaction-form-dialog";
 import { FilterBar, FilterState } from "./filter-bar";
 import { TransactionsListSkeleton } from "./transactions-skeleton";
-import { format } from "date-fns";
+import { format, parseISO, subDays } from "date-fns";
+import { todayWIB } from "@/lib/utils";
 import { id as localeId } from "date-fns/locale";
 import { toast } from "sonner";
 import {
@@ -34,6 +35,106 @@ const DEFAULT_FILTERS: FilterState = {
 
 // How long "Urungkan" stays available after deleting
 const UNDO_MS = 5000;
+
+interface DayGroup {
+  date: string;
+  items: TransactionWithRelations[];
+  income: number;
+  expense: number;
+}
+
+// The list is already sorted by date (newest first), so a day's rows are adjacent
+function groupByDate(transactions: TransactionWithRelations[]): DayGroup[] {
+  const groups: DayGroup[] = [];
+  for (const t of transactions) {
+    let group = groups[groups.length - 1];
+    if (!group || group.date !== t.date) {
+      group = { date: t.date, items: [], income: 0, expense: 0 };
+      groups.push(group);
+    }
+    group.items.push(t);
+    if (t.type === "income") group.income += Number(t.amount);
+    else if (t.type === "expense") group.expense += Number(t.amount);
+  }
+  return groups;
+}
+
+// "Hari ini" / "Kemarin" on WIB time, otherwise e.g. "Selasa, 8 Des 2026"
+function dayLabel(date: string) {
+  const today = todayWIB();
+  if (date === today) return "Hari ini";
+  if (date === format(subDays(parseISO(today), 1), "yyyy-MM-dd")) return "Kemarin";
+  return format(parseISO(date), "EEEE, d MMM yyyy", { locale: localeId });
+}
+
+function TransactionRow({
+  transaction,
+  onEdit,
+  onDelete,
+}: {
+  transaction: TransactionWithRelations;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const categoryName =
+    transaction.categories?.name ||
+    (transaction.type === "income" ? "Pemasukan" : "Pengeluaran");
+  // Only income/expense rows go through the transaction form
+  const canEdit = transaction.type === "income" || transaction.type === "expense";
+
+  return (
+    <Card className="overflow-hidden">
+      <CardContent className="flex items-center gap-1 p-0 pr-2">
+        {/* Tapping the row opens the edit form */}
+        <button
+          type="button"
+          onClick={onEdit}
+          disabled={!canEdit}
+          aria-label={`Edit transaksi ${categoryName}`}
+          className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden p-3 text-left rounded-l-lg transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent"
+        >
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base"
+            style={{
+              backgroundColor: transaction.categories
+                ? `${transaction.categories.color}20`
+                : transaction.type === "income"
+                  ? "#10B98120"
+                  : "#EF444420",
+            }}
+          >
+            {transaction.categories?.icon ||
+              (transaction.type === "income" ? "💰" : "💸")}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-sm truncate">{categoryName}</p>
+            <p className="text-xs text-muted-foreground truncate">
+              {transaction.description || "Tidak ada catatan"}
+              {transaction.accounts && ` · ${transaction.accounts.name}`}
+            </p>
+          </div>
+          <FormattedCurrency
+            amount={Number(transaction.amount)}
+            showSign
+            sign={transaction.type === "income" ? "+" : "-"}
+            className={`shrink-0 text-right text-sm font-semibold ${
+              transaction.type === "income" ? "text-emerald-500" : "text-rose-500"
+            }`}
+          />
+        </button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 shrink-0 text-destructive hover:text-destructive"
+          onClick={onDelete}
+          aria-label="Hapus transaksi"
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function TransactionsList({
   initialTransactions,
@@ -141,74 +242,43 @@ export function TransactionsList({
         <TransactionsListSkeleton count={5} />
       ) : (
         <div className="space-y-2">
-          {transactions.map((transaction) => {
-            const categoryName =
-              transaction.categories?.name ||
-              (transaction.type === "income" ? "Pemasukan" : "Pengeluaran");
-            // Only income/expense rows go through the transaction form
-            const canEdit =
-              transaction.type === "income" || transaction.type === "expense";
-
-            return (
-              <Card key={transaction.id} className="overflow-hidden">
-                <CardContent className="flex items-center gap-1 p-0 pr-2">
-                  {/* Tapping the row opens the edit form */}
-                  <button
-                    type="button"
-                    onClick={() => setEditingTransaction(transaction)}
-                    disabled={!canEdit}
-                    aria-label={`Edit transaksi ${categoryName}`}
-                    className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden p-3 text-left rounded-l-lg transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent"
-                  >
-                    <div
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base"
-                      style={{
-                        backgroundColor: transaction.categories
-                          ? `${transaction.categories.color}20`
-                          : transaction.type === "income"
-                            ? "#10B98120"
-                            : "#EF444420",
-                      }}
-                    >
-                      {transaction.categories?.icon ||
-                        (transaction.type === "income" ? "💰" : "💸")}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium text-sm truncate">{categoryName}</p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {transaction.description || "Tidak ada catatan"}
-                        {transaction.accounts && ` · ${transaction.accounts.name}`}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {format(new Date(transaction.date), "dd MMM yyyy", {
-                          locale: localeId,
-                        })}
-                      </p>
-                    </div>
+          {groupByDate(transactions).map((group) => (
+            <section key={group.date} className="space-y-2">
+              {/* Day header: label + that day's totals (only the loaded rows) */}
+              <div className="flex items-center justify-between gap-2 px-1 pt-2">
+                <h3 className="text-xs font-semibold text-muted-foreground">
+                  {dayLabel(group.date)}
+                </h3>
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  {group.expense > 0 && (
                     <FormattedCurrency
-                      amount={Number(transaction.amount)}
+                      amount={group.expense}
                       showSign
-                      sign={transaction.type === "income" ? "+" : "-"}
-                      className={`shrink-0 text-right text-sm font-semibold ${
-                        transaction.type === "income"
-                          ? "text-emerald-500"
-                          : "text-rose-500"
-                      }`}
+                      sign="-"
+                      className="text-rose-500"
                     />
-                  </button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-9 w-9 shrink-0 text-destructive hover:text-destructive"
-                    onClick={() => handleDelete(transaction.id)}
-                    aria-label="Hapus transaksi"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </CardContent>
-              </Card>
-            );
-          })}
+                  )}
+                  {group.income > 0 && (
+                    <FormattedCurrency
+                      amount={group.income}
+                      showSign
+                      sign="+"
+                      className="text-emerald-500"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {group.items.map((transaction) => (
+                <TransactionRow
+                  key={transaction.id}
+                  transaction={transaction}
+                  onEdit={() => setEditingTransaction(transaction)}
+                  onDelete={() => handleDelete(transaction.id)}
+                />
+              ))}
+            </section>
+          ))}
 
           {transactions.length === 0 && (
             <div className="text-center py-12 text-muted-foreground">
