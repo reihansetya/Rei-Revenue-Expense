@@ -62,7 +62,7 @@ export default function DashboardPage() {
       {/* Header with Month Navigation */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Beranda</h1>
           <p className="text-sm text-muted-foreground">{currentMonthLabel}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -113,12 +113,13 @@ export default function DashboardPage() {
           <SpendingPieChart
             data={data.spendingByCategory}
             totalExpense={data.monthlyExpense}
+            month={currentMonth}
           />
           <MonthlyBarChart data={data.monthlyTrend} />
         </div>
 
         {/* Budget Progress (Only shows if budget is set) */}
-        <BudgetProgress data={data.budgetProgress} />
+        <BudgetProgress data={data.budgetProgress} month={currentMonth} />
 
         {/* Charts Row 2: Line Chart */}
         <DailyTrendChart data={data.dailyData} />

@@ -34,7 +34,7 @@ export async function getDashboardData(month?: string) {
     supabase.from("accounts").select("balance, type").eq("user_id", user.id),
     supabase
       .from("transactions")
-      .select("date, type, amount, categories(name, icon, color, budget)")
+      .select("date, type, amount, category_id, categories(name, icon, color, budget)")
       .eq("user_id", user.id)
       .gte("date", monthStartStr)
       .lte("date", monthEndStr),
@@ -58,7 +58,7 @@ export async function getDashboardData(month?: string) {
     ),
     supabase
       .from("categories")
-      .select("name, icon, color, budget")
+      .select("id, name, icon, color, budget")
       .eq("user_id", user.id)
       .eq("type", "expense")
       .gt("budget", 0)
@@ -81,22 +81,27 @@ export async function getDashboardData(month?: string) {
   const monthlyIncome = sumByType(monthTransactions, "income");
   const monthlyExpense = sumByType(monthTransactions, "expense");
 
-  // 3. Spending by category
-  const categoryMap: Record<string, { name: string; icon: string; color: string; total: number; budget: number | null }> = {};
+  // 3. Spending by category, keyed by id (null id = uncategorised, shown as "Lainnya").
+  // The id lets the dashboard link a category to its filtered transactions.
+  const categoryMap: Record<
+    string,
+    { id: string | null; name: string; icon: string; color: string; total: number; budget: number | null }
+  > = {};
   monthTransactions
     .filter((t) => t.type === "expense")
     .forEach((t: any) => {
-      const catName = t.categories?.name || "Lainnya";
-      if (!categoryMap[catName]) {
-        categoryMap[catName] = {
-          name: catName,
+      const key = t.category_id ?? "none";
+      if (!categoryMap[key]) {
+        categoryMap[key] = {
+          id: t.category_id ?? null,
+          name: t.categories?.name || "Lainnya",
           icon: t.categories?.icon || "📦",
           color: t.categories?.color || "#6B7280",
           budget: t.categories?.budget || null,
           total: 0,
         };
       }
-      categoryMap[catName].total += Number(t.amount);
+      categoryMap[key].total += Number(t.amount);
     });
 
   const spendingByCategory = Object.values(categoryMap)
@@ -105,11 +110,12 @@ export async function getDashboardData(month?: string) {
 
   // Budget progress covers every budgeted category, not only the top 6 by spending
   const budgetProgress = (budgetCategoriesRes.data || []).map((c) => ({
+    id: c.id as string,
     name: c.name,
     icon: c.icon,
     color: c.color,
     budget: Number(c.budget),
-    total: categoryMap[c.name]?.total ?? 0,
+    total: categoryMap[c.id]?.total ?? 0,
   }));
 
   // 4. Daily spending for the month (for line chart)

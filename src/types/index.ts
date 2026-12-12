@@ -79,7 +79,7 @@ export interface Bill {
   next_due_date: string;
   created_at: string;
   // Relations
-  categories?: { name: string; icon: string } | null;
+  categories?: { name: string; icon: string; color: string } | null;
   // Only payments due this month (filtered in getBills)
   bill_payments?: { due_date: string; transactions: { amount: number } | null }[];
 }

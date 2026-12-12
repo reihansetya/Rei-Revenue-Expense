@@ -26,6 +26,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
+import { AccountLogo } from "@/components/account-logo";
 import type { Transfer } from "@/types";
 
 interface TransfersListProps {
@@ -94,18 +95,25 @@ export function TransfersList({ transfers }: TransfersListProps) {
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
               {/* From Account */}
               <div className="flex items-center gap-2 min-w-0">
-                <div
-                  className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
-                  style={{
-                    backgroundColor:
-                      (transfer.from_account?.color || "#555") + "20",
-                  }}
-                >
-                  <FromIcon
-                    className="h-4 w-4"
-                    style={{ color: transfer.from_account?.color || "#555" }}
-                  />
-                </div>
+                <AccountLogo
+                  name={transfer.from_account?.name ?? ""}
+                  type={transfer.from_account?.type ?? "bank"}
+                  className="w-9 h-9 rounded-full"
+                  fallback={
+                    <div
+                      className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor:
+                          (transfer.from_account?.color || "#555") + "20",
+                      }}
+                    >
+                      <FromIcon
+                        className="h-4 w-4"
+                        style={{ color: transfer.from_account?.color || "#555" }}
+                      />
+                    </div>
+                  }
+                />
                 <div className="min-w-0">
                   <p className="font-medium text-sm text-foreground truncate">
                     {transfer.from_account?.name}
@@ -135,18 +143,25 @@ export function TransfersList({ transfers }: TransfersListProps) {
                     Tujuan
                   </p>
                 </div>
-                <div
-                  className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
-                  style={{
-                    backgroundColor:
-                      (transfer.to_account?.color || "#555") + "20",
-                  }}
-                >
-                  <ToIcon
-                    className="h-4 w-4"
-                    style={{ color: transfer.to_account?.color || "#555" }}
-                  />
-                </div>
+                <AccountLogo
+                  name={transfer.to_account?.name ?? ""}
+                  type={transfer.to_account?.type ?? "bank"}
+                  className="w-9 h-9 rounded-full"
+                  fallback={
+                    <div
+                      className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor:
+                          (transfer.to_account?.color || "#555") + "20",
+                      }}
+                    >
+                      <ToIcon
+                        className="h-4 w-4"
+                        style={{ color: transfer.to_account?.color || "#555" }}
+                      />
+                    </div>
+                  }
+                />
               </div>
             </div>
 
@@ -173,7 +188,8 @@ export function TransfersList({ transfers }: TransfersListProps) {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="text-gray-400 hover:text-red-600 shrink-0"
+                      className="h-10 w-10 md:h-8 md:w-8 text-muted-foreground hover:text-red-600 shrink-0"
+                      aria-label="Hapus transfer"
                     />
                   }
                 >

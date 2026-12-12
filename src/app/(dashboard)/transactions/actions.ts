@@ -122,7 +122,7 @@ export async function createTransaction(formData: FormData) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const type = formData.get("type") as string;
   const amount = parseFloat(formData.get("amount") as string);
@@ -179,7 +179,7 @@ export async function updateTransaction(id: string, formData: FormData) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const type = formData.get("type") as string;
   const amount = parseFloat(formData.get("amount") as string);
@@ -230,7 +230,7 @@ export async function deleteTransaction(id: string) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   // Get transaction first to reverse balance
   const { data: transaction } = await supabase
@@ -240,7 +240,7 @@ export async function deleteTransaction(id: string) {
     .eq("user_id", user.id)
     .single();
 
-  if (!transaction) return { error: "Transaction not found" };
+  if (!transaction) return { error: "Transaksi tidak ditemukan" };
 
   // Reverse the balance change
   if (transaction.account_id) {

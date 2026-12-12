@@ -1,26 +1,57 @@
-import { format, startOfMonth, endOfMonth } from "date-fns";
+import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { todayWIB } from "@/lib/utils";
 import { getAvailableMonths, getTransactions } from "./actions";
 import { getAccounts } from "../accounts/actions";
 import { getCategories } from "../categories/actions";
 import { TransactionsList } from "./transactions-list";
+import type { FilterState } from "./filter-bar";
 
-export default async function TransactionsPage() {
+// ?month=yyyy-MM as the filter bar's period value ("current"/"last" for those two months)
+function monthToPeriod(month: string | undefined, now: Date) {
+  if (!month || !/^\d{4}-\d{2}$/.test(month)) return "current";
+  if (month === format(now, "yyyy-MM")) return "current";
+  if (month === format(subMonths(now, 1), "yyyy-MM")) return "last";
+  return month;
+}
+
+export default async function TransactionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string; month?: string }>;
+}) {
   // Fetch data statis (accounts, categories, monthOptions) di server
   // Transactions di-fetch client-side via TanStack Query untuk caching
   // Initial list for the default filter (current month) is fetched here too,
   // so the client does not wait for hydration + a second server round trip.
   // Must match the browser's "current month" filter, which is on WIB time
   const now = new Date(todayWIB());
+  const { category, month } = await searchParams;
+  // Opened from a dashboard category link: the list fetches that filter itself
+  const fromLink = !!category;
+
   const [accounts, categories, monthOptions, initialTransactions] = await Promise.all([
     getAccounts(),
     getCategories(),
     getAvailableMonths(),
-    getTransactions({
-      startDate: format(startOfMonth(now), "yyyy-MM-dd"),
-      endDate: format(endOfMonth(now), "yyyy-MM-dd"),
-    }),
+    fromLink
+      ? undefined
+      : getTransactions({
+          startDate: format(startOfMonth(now), "yyyy-MM-dd"),
+          endDate: format(endOfMonth(now), "yyyy-MM-dd"),
+        }),
   ]);
+
+  // Only the user's own categories are accepted from the URL
+  const initialFilters: FilterState | undefined =
+    category && categories.some((c) => c.id === category)
+      ? {
+          search: "",
+          type: "all",
+          categoryIds: [category],
+          accountIds: [],
+          period: monthToPeriod(month, now),
+        }
+      : undefined;
 
   return (
     <div className="flex flex-col gap-4 w-full overflow-x-hidden">
@@ -28,10 +59,14 @@ export default async function TransactionsPage() {
         <h1 className="text-2xl font-bold tracking-tight">Transaksi</h1>
       </div>
       <TransactionsList
+        // Remount when the link filter changes (e.g. back to plain /transactions from the nav),
+        // since the list keeps its filters in state
+        key={`${category ?? ""}:${month ?? ""}`}
         accounts={accounts}
         categories={categories}
         monthOptions={monthOptions}
         initialTransactions={initialTransactions}
+        initialFilters={initialFilters}
       />
     </div>
   );

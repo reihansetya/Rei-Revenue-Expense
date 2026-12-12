@@ -18,6 +18,7 @@ import { updateInvestmentBalance } from "@/app/(dashboard)/accounts/actions";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { GoldHoldings, toGoldHolding } from "./gold-holdings";
+import { AccountLogo } from "@/components/account-logo";
 import type {
   Account,
   InvestmentGainLoss,
@@ -187,15 +188,22 @@ export function InvestmentsList({
                   className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-lg border gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="flex h-10 w-10 items-center justify-center rounded-lg shrink-0"
-                      style={{
-                        backgroundColor: `${account?.color || "#8B5CF6"}20`,
-                        color: account?.color || "#8B5CF6",
-                      }}
-                    >
-                      <TrendingUp className="h-5 w-5" />
-                    </div>
+                    <AccountLogo
+                      name={account?.name ?? item.account_name}
+                      type="investment"
+                      className="h-10 w-10 rounded-lg"
+                      fallback={
+                        <div
+                          className="flex h-10 w-10 items-center justify-center rounded-lg shrink-0"
+                          style={{
+                            backgroundColor: `${account?.color || "#8B5CF6"}20`,
+                            color: account?.color || "#8B5CF6",
+                          }}
+                        >
+                          <TrendingUp className="h-5 w-5" />
+                        </div>
+                      }
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="font-medium truncate">
                         {item.account_name}

@@ -20,6 +20,13 @@ import { UpdateBalanceDialog } from "./update-balance-dialog";
 import { UpdateWalletBalanceDialog } from "./update-wallet-balance-dialog";
 import { toast } from "sonner";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
+import { AccountLogo } from "@/components/account-logo";
+import {
+  StackedCard,
+  StackedCardIcon,
+  StackedCardList,
+  stackedActionClass,
+} from "@/components/ui/stacked-card";
 import {
   useAccounts,
   useDeleteAccount,
@@ -57,6 +64,8 @@ export function AccountsList({
   const [updateWalletBalanceAccount, setUpdateWalletBalanceAccount] =
     useState<Account | null>(null);
   const [filter, setFilter] = useState<FilterType>("all");
+  // One card open at a time; tapping it again folds it back into the stack
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   // TanStack Query — gunakan initialAccounts sebagai data awal (SSR hydration)
   const { data: accounts = initialAccounts } = useAccounts();
@@ -308,94 +317,97 @@ export function AccountsList({
         </Button>
       </div>
 
-      {/* Account Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {displayedAccounts.map((account) => (
-          <Card key={account.id} className="overflow-hidden">
-            <CardContent className="p-0">
-              <div className="h-2" style={{ backgroundColor: account.color }} />
-              <div className="p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="flex h-10 w-10 items-center justify-center rounded-lg"
-                      style={{
-                        backgroundColor: `${account.color}20`,
-                        color: account.color,
-                      }}
-                    >
-                      {accountTypeIcons[account.type] || (
-                        <Wallet className="h-5 w-5" />
-                      )}
-                    </div>
-                    <div>
-                      <p className="font-medium">{account.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {accountTypeLabels[account.type]}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex gap-1">
-                    {/* Gold balances come from the daily price sync */}
-                    {account.type === "investment" && !account.gold_brand && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-purple-500 hover:text-purple-700"
-                        onClick={() => setUpdateBalanceAccount(account)}
-                        title="Update Saldo Investasi"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    {account.type !== "investment" && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-blue-500 hover:text-blue-700"
-                        onClick={() => setUpdateWalletBalanceAccount(account)}
-                        title="Koreksi Saldo"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      onClick={() => setEditingAccount(account)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-destructive hover:text-destructive"
-                      onClick={() => handleDelete(account.id ?? "")}
-                      disabled={deleteMutation.isPending}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-                <div>
-                  <FormattedCurrency
-                    amount={Number(account.balance)}
-                    className="text-2xl font-bold"
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+      {/* Account cards, stacked wallet-style; tap one to open its actions */}
+      <StackedCardList className="md:max-w-2xl">
+        {displayedAccounts.map((account, index) => {
+          const isExpanded = expandedId === account.id;
+          // Gold balances come from the daily price sync, so they have no balance update
+          const canUpdateInvestment = account.type === "investment" && !account.gold_brand;
 
-        {displayedAccounts.length === 0 && (
-          <div className="col-span-full text-center py-12 text-muted-foreground">
-            <Wallet className="h-12 w-12 mx-auto mb-4 opacity-50" />
-            <p>Belum ada dompet. Tambahkan dompet pertama Anda!</p>
-          </div>
-        )}
-      </div>
+          return (
+            <StackedCard
+              key={account.id}
+              id={account.id}
+              index={index}
+              color={account.color || "#3B82F6"}
+              expanded={isExpanded}
+              onToggle={() => setExpandedId(isExpanded ? null : account.id)}
+              leading={
+                <StackedCardIcon>
+                  <AccountLogo
+                    name={account.name}
+                    type={account.type}
+                    className="h-full w-full"
+                    fallback={
+                      <span style={{ color: account.color }}>
+                        {accountTypeIcons[account.type] || <Wallet className="h-5 w-5" />}
+                      </span>
+                    }
+                  />
+                </StackedCardIcon>
+              }
+              title={account.name}
+              subtitle={
+                account.gold_brand
+                  ? `Emas ${account.gold_brand} · ${Number(account.gold_grams)} gram`
+                  : accountTypeLabels[account.type]
+              }
+              amount={<FormattedCurrency amount={Number(account.balance)} />}
+            >
+              <div className="flex items-center gap-2">
+                {account.type !== "investment" && (
+                  <Button
+                    onClick={() => setUpdateWalletBalanceAccount(account)}
+                    className={stackedActionClass(false, true)}
+                  >
+                    <RefreshCw className="mr-1.5 h-4 w-4" />
+                    Koreksi saldo
+                  </Button>
+                )}
+                {canUpdateInvestment && (
+                  <Button
+                    onClick={() => setUpdateBalanceAccount(account)}
+                    className={stackedActionClass(false, true)}
+                  >
+                    <RefreshCw className="mr-1.5 h-4 w-4" />
+                    Perbarui saldo
+                  </Button>
+                )}
+                {/* Gold: no balance action here, so the edit/delete buttons fill the row */}
+                {account.gold_brand && <div className="flex-1" />}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setEditingAccount(account)}
+                  aria-label={`Ubah ${account.name}`}
+                  title="Ubah"
+                  className={stackedActionClass(false)}
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleDelete(account.id ?? "")}
+                  disabled={deleteMutation.isPending}
+                  aria-label={`Hapus ${account.name}`}
+                  title="Hapus"
+                  className={stackedActionClass(false)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </StackedCard>
+          );
+        })}
+      </StackedCardList>
+
+      {displayedAccounts.length === 0 && (
+        <div className="text-center py-12 text-muted-foreground">
+          <Wallet className="h-12 w-12 mx-auto mb-4 opacity-50" />
+          <p>Belum ada dompet. Tambahkan dompet pertama Anda!</p>
+        </div>
+      )}
 
       {/* Dialogs */}
       <AccountFormDialog

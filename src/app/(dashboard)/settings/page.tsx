@@ -29,7 +29,7 @@ export default async function SettingsPage({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Pengaturan</h1>
       </div>
 
       {/* Link success/errors are now reported by the bot; only link creation can fail here */}
@@ -50,7 +50,7 @@ export default async function SettingsPage({
               <span className="text-sm font-medium">{user.email}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">User ID</span>
+              <span className="text-sm text-muted-foreground">ID Pengguna</span>
               <span className="text-xs font-mono text-muted-foreground">{user.id.slice(0, 8)}...</span>
             </div>
           </CardContent>
@@ -87,7 +87,7 @@ export default async function SettingsPage({
               </div>
               {profile?.telegram_id ? (
                 <span className="text-xs text-emerald-500 bg-emerald-500/10 px-2 py-1 rounded">
-                  ✅ Connected
+                  ✅ Terhubung
                 </span>
               ) : (
                 <form action={createTelegramLink}>

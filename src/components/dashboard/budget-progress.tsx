@@ -1,19 +1,23 @@
 "use client";
 
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
+import { categoryTransactionsHref } from "@/lib/transactions";
 
 interface BudgetProgressProps {
   data: {
+    id: string;
     name: string;
     icon: string;
     color: string;
     total: number;
     budget: number | null;
   }[];
+  month: string; // "yyyy-MM", for the links to the category's transactions
 }
 
-export function BudgetProgress({ data }: BudgetProgressProps) {
+export function BudgetProgress({ data, month }: BudgetProgressProps) {
   const budgetData = data.filter((item) => item.budget && item.budget > 0);
 
   if (budgetData.length === 0) {
@@ -25,11 +29,11 @@ export function BudgetProgress({ data }: BudgetProgressProps) {
       <CardHeader>
         <CardTitle>Pantauan Anggaran</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-6">
+      <CardContent className="grid gap-2">
         {budgetData.map((item) => {
           const budget = item.budget || Number.MAX_VALUE;
           const percentage = Math.min((item.total / budget) * 100, 100);
-          
+
           // Same thresholds as the Telegram budget alerts (80% / 100%)
           let progressColor = item.color;
           if (percentage >= 100) {
@@ -38,18 +42,30 @@ export function BudgetProgress({ data }: BudgetProgressProps) {
             progressColor = "#F59E0B"; // Amber when getting close
           }
 
+          // The whole row opens this category's transactions for the month
           return (
-            <div key={item.name} className="space-y-2">
-              <div className="flex items-center justify-between text-sm">
-                <div className="flex items-center gap-2">
+            <Link
+              key={item.id}
+              href={categoryTransactionsHref(item.id, month)}
+              className="-mx-2 space-y-2 rounded-md px-2 py-2 transition-colors hover:bg-muted"
+            >
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <div className="flex items-center gap-2 min-w-0">
                   <span>{item.icon}</span>
-                  <span className="font-medium">{item.name}</span>
+                  <span className="font-medium truncate">{item.name}</span>
                 </div>
-                <div className="text-muted-foreground flex items-center gap-1">
+                <div className="text-muted-foreground flex items-center gap-1 shrink-0">
                   <FormattedCurrency amount={item.total} /> / <FormattedCurrency amount={item.budget || 0} />
                 </div>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+              <div
+                className="h-2 w-full overflow-hidden rounded-full bg-secondary"
+                role="progressbar"
+                aria-label={`Anggaran ${item.name}`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(percentage)}
+              >
                 <div
                   className="h-full rounded-full transition-all"
                   style={{ width: `${percentage}%`, backgroundColor: progressColor }}
@@ -58,7 +74,7 @@ export function BudgetProgress({ data }: BudgetProgressProps) {
               {percentage >= 100 && (
                 <p className="text-xs text-red-500 font-medium">Anggaran sudah melebihi batas bulan ini.</p>
               )}
-            </div>
+            </Link>
           );
         })}
       </CardContent>

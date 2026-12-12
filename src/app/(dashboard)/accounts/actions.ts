@@ -40,7 +40,7 @@ export async function createAccount(formData: FormData) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const name = formData.get("name") as string;
   const type = formData.get("type") as string;
@@ -71,7 +71,7 @@ export async function updateAccount(id: string, formData: FormData) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const name = formData.get("name") as string;
   const type = formData.get("type") as string;
@@ -97,7 +97,7 @@ export async function deleteAccount(id: string) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const { error } = await supabase
     .from("accounts")
@@ -122,7 +122,7 @@ export async function updateWalletBalance(
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   // 1. Ambil saldo lama
   const { data: account, error: fetchError } = await supabase
@@ -209,7 +209,7 @@ export async function updateInvestmentBalance(
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const { data: account, error: fetchError } = await supabase
     .from("accounts")

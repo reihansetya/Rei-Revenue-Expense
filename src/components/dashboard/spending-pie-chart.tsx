@@ -11,8 +11,12 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useHideNominal } from "@/components/providers/hide-nominal-provider";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { categoryTransactionsHref } from "@/lib/transactions";
 
 interface CategoryData {
+  id: string | null; // null = uncategorised ("Lainnya"), not linkable
   name: string;
   icon: string;
   color: string;
@@ -22,11 +26,13 @@ interface CategoryData {
 interface SpendingPieChartProps {
   data: CategoryData[];
   totalExpense: number;
+  month: string; // "yyyy-MM", for the links to the category's transactions
 }
 
 export function SpendingPieChart({
   data,
   totalExpense,
+  month,
 }: SpendingPieChartProps) {
   const { isHidden } = useHideNominal();
   // Transform data for recharts
@@ -97,27 +103,24 @@ export function SpendingPieChart({
           </PieChart>
         </ResponsiveContainer>
 
-        {/* List breakdown */}
-        <div className="mt-4 space-y-2">
+        {/* List breakdown: each category opens its transactions for this month */}
+        <div className="mt-4 space-y-1">
           {data.slice(0, 5).map((item) => {
             const percentage =
               totalExpense > 0 ? (item.total / totalExpense) * 100 : 0;
-            return (
-              <div
-                key={item.name}
-                className="flex items-center justify-between text-sm"
-              >
-                <div className="flex items-center gap-2">
+            const row = (
+              <>
+                <div className="flex items-center gap-2 min-w-0">
                   <div
-                    className="w-3 h-3 rounded-full"
+                    className="w-3 h-3 shrink-0 rounded-full"
                     style={{ backgroundColor: item.color }}
                   />
-                  <span className="flex items-center gap-1">
+                  <span className="flex items-center gap-1 min-w-0">
                     <span>{item.icon}</span>
-                    <span>{item.name}</span>
+                    <span className="truncate">{item.name}</span>
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="text-muted-foreground text-xs">
                     {percentage.toFixed(0)}%
                   </span>
@@ -125,7 +128,26 @@ export function SpendingPieChart({
                     amount={item.total}
                     className="font-medium"
                   />
+                  {item.id && (
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  )}
                 </div>
+              </>
+            );
+            const rowClass =
+              "flex min-h-11 items-center justify-between gap-2 rounded-md px-2 -mx-2 text-sm";
+
+            return item.id ? (
+              <Link
+                key={item.id}
+                href={categoryTransactionsHref(item.id, month)}
+                className={`${rowClass} transition-colors hover:bg-muted`}
+              >
+                {row}
+              </Link>
+            ) : (
+              <div key="none" className={rowClass}>
+                {row}
               </div>
             );
           })}

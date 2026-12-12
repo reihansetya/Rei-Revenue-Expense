@@ -141,16 +141,21 @@ export function TransactionsList({
   accounts,
   categories,
   monthOptions,
+  initialFilters,
 }: {
   initialTransactions?: TransactionWithRelations[];
   accounts: Account[];
   categories: Category[];
   monthOptions: MonthOption[];
+  // Set when opened from a dashboard category link; otherwise DEFAULT_FILTERS
+  initialFilters?: FilterState;
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] =
     useState<TransactionWithRelations | null>(null);
-  const [currentFilters, setCurrentFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [currentFilters, setCurrentFilters] = useState<FilterState>(
+    initialFilters ?? DEFAULT_FILTERS,
+  );
 
   // Server data only seeds the first page of the default filter; anything else fetches normally.
   const {
@@ -233,6 +238,7 @@ export function TransactionsList({
         accounts={accounts}
         categories={categories}
         monthOptions={monthOptions}
+        initialFilters={currentFilters}
         onFilterChange={handleFilterChange}
         onAddClick={() => setDialogOpen(true)}
       />

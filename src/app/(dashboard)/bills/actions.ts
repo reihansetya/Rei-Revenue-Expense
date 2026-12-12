@@ -24,7 +24,7 @@ export async function getBills(): Promise<Bill[]> {
   const monthStart = `${todayWIB().slice(0, 7)}-01`;
   const { data, error } = await supabase
     .from("bills")
-    .select("*, categories(name, icon), bill_payments(due_date, transactions(amount))")
+    .select("*, categories(name, icon, color), bill_payments(due_date, transactions(amount))")
     .eq("user_id", user.id)
     .gte("bill_payments.due_date", monthStart)
     .order("next_due_date", { ascending: true });
@@ -61,7 +61,7 @@ export async function createBill(formData: FormData) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const bill = readBillForm(formData);
   const invalid = validateBill(bill);
@@ -85,7 +85,7 @@ export async function updateBill(id: string, formData: FormData) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const bill = readBillForm(formData);
   const invalid = validateBill(bill);
@@ -125,7 +125,7 @@ export async function deleteBill(id: string) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   // Past payment transactions stay; only the bill and its payment links are removed
   const { error } = await supabase
@@ -149,7 +149,7 @@ export async function payBillAction(
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const result = await payBill(supabase, user.id, { billId, ...input, source: "web" });
   if ("error" in result) return { error: result.error };

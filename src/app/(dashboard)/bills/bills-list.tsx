@@ -4,14 +4,8 @@ import { useState } from "react";
 import { Bill } from "@/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
-import { CalendarClock, MoreVertical, Pencil, Plus, SkipForward, Trash2 } from "lucide-react";
+import { CalendarClock, Pencil, Plus, SkipForward, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn, todayWIB } from "@/lib/utils";
 import { daysUntil, dueLabel, formatDueDate, intervalLabel, unpaidUntil } from "@/lib/bills";
@@ -20,16 +14,40 @@ import { useAccounts } from "@/queries/accounts";
 import { useCategories } from "@/queries/categories";
 import { BillFormDialog } from "./bill-form-dialog";
 import { PayBillDialog } from "./pay-bill-dialog";
+import {
+  StackedCard,
+  StackedCardBadge,
+  StackedCardIcon,
+  StackedCardList,
+  stackedActionClass,
+} from "@/components/ui/stacked-card";
 
 function monthEnd(today: string) {
   const [year, month] = today.split("-").map(Number);
   return `${today.slice(0, 7)}-${String(new Date(year, month, 0).getDate()).padStart(2, "0")}`;
 }
 
+const FALLBACK_COLOR = "#64748B";
+
+type BillStatus = "overdue" | "due" | "later" | "paid";
+
+// overdue: past due · due: still to pay this month · later: next due after this month,
+// nothing paid this month · paid: paid this month and the next due is after this month
+function billStatus(bill: Bill, today: string, endOfMonth: string): BillStatus {
+  if (bill.next_due_date < today) return "overdue";
+  if (bill.next_due_date <= endOfMonth) return "due";
+  return (bill.bill_payments ?? []).length > 0 ? "paid" : "later";
+}
+
+// List order: what needs paying first, settled ones at the bottom
+const STATUS_ORDER: Record<BillStatus, number> = { overdue: 0, due: 1, later: 2, paid: 3 };
+
 export function BillsList({ initialBills }: { initialBills: Bill[] }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editingBill, setEditingBill] = useState<Bill | null>(null);
   const [payingBill, setPayingBill] = useState<Bill | null>(null);
+  // One card open at a time; tapping it again folds it back into the stack
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const { data: bills = initialBills } = useBills(initialBills);
   const { data: accounts = [] } = useAccounts();
@@ -47,6 +65,13 @@ export function BillsList({ initialBills }: { initialBills: Bill[] }) {
       sum + (b.bill_payments ?? []).reduce((s, p) => s + Number(p.transactions?.amount ?? 0), 0),
     0,
   );
+  const totalThisMonth = unpaidThisMonth + paidThisMonth;
+  const paidPercent = totalThisMonth > 0 ? Math.round((paidThisMonth / totalThisMonth) * 100) : 0;
+
+  const sortedBills = bills
+    .map((bill) => ({ bill, status: billStatus(bill, today, endOfMonth) }))
+    // Array.sort is stable, so each group keeps the server's next_due_date order
+    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
 
   // Errors are toasted by the mutation hooks; the dialog just stays open
   async function handleCreate(formData: FormData) {
@@ -89,85 +114,149 @@ export function BillsList({ initialBills }: { initialBills: Bill[] }) {
       </div>
 
       {bills.length > 0 && (
-        <div className="grid grid-cols-2 gap-3">
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-xs text-muted-foreground">Belum dibayar bulan ini</p>
-              <FormattedCurrency amount={unpaidThisMonth} className="text-lg font-semibold text-rose-500" />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-xs text-muted-foreground">Sudah dibayar bulan ini</p>
-              <FormattedCurrency amount={paidThisMonth} className="text-lg font-semibold text-emerald-500" />
-            </CardContent>
-          </Card>
-        </div>
+        <Card>
+          <CardContent className="space-y-4 p-5">
+            <div>
+              <p className="text-sm text-muted-foreground">Sisa tagihan bulan ini</p>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <FormattedCurrency
+                  amount={unpaidThisMonth}
+                  className="text-3xl font-bold tracking-tight tabular-nums"
+                />
+                {totalThisMonth > 0 && (
+                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                    {paidPercent}% lunas
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {totalThisMonth > 0 && (
+              <div
+                className="h-2 w-full overflow-hidden rounded-full bg-secondary"
+                role="progressbar"
+                aria-label="Tagihan bulan ini yang sudah lunas"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={paidPercent}
+              >
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${paidPercent}%` }}
+                />
+              </div>
+            )}
+
+            <div className="space-y-1.5 border-t pt-3 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Total</span>
+                <FormattedCurrency amount={totalThisMonth} className="font-medium tabular-nums" />
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Lunas</span>
+                <FormattedCurrency
+                  amount={paidThisMonth}
+                  className="font-medium tabular-nums text-emerald-600 dark:text-emerald-400"
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
-      <div className="grid gap-2">
-        {bills.map((bill) => {
+      {/* Stacked cards: each one tucks under the next; tap to open its actions */}
+      <StackedCardList>
+        {sortedBills.map(({ bill, status }, index) => {
+          const isExpanded = expandedId === bill.id;
           const days = daysUntil(bill.next_due_date, today);
-          const paidThisPeriod = (bill.bill_payments ?? []).length > 0 && days > 3;
+          const isPaid = status === "paid";
+          const badge =
+            status === "paid"
+              ? "Lunas"
+              : status === "later"
+                ? formatDueDate(bill.next_due_date)
+                : dueLabel(days);
+
           return (
-            <Card key={bill.id}>
-              <CardContent className="flex items-center justify-between gap-2 p-3">
-                <div className="min-w-0">
-                  <p className="font-medium text-sm truncate">
-                    {bill.categories?.icon} {bill.name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    <FormattedCurrency amount={Number(bill.amount)} /> ·{" "}
-                    {intervalLabel(bill.interval_unit, bill.interval_count)}
-                  </p>
-                  <p
-                    className={cn(
-                      "text-xs",
-                      days < 0 ? "text-rose-500 font-medium" : days <= 3 ? "text-amber-500 font-medium" : "text-muted-foreground",
-                    )}
-                  >
-                    {paidThisPeriod && <span className="text-emerald-500">✓ Lunas · </span>}
-                    {days <= 7 ? `${dueLabel(days)} · ` : "Berikutnya "}
-                    {formatDueDate(bill.next_due_date)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    size="sm"
-                    variant={days <= 3 ? "default" : "outline"}
-                    onClick={() => setPayingBill(bill)}
-                  >
-                    Bayar
-                  </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted cursor-pointer">
-                      <MoreVertical className="h-4 w-4" />
-                      <span className="sr-only">Menu tagihan</span>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
-                      <DropdownMenuItem onClick={() => setEditingBill(bill)}>
-                        <Pencil className="mr-2 h-4 w-4" />
-                        Edit
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleSkip(bill)}>
-                        <SkipForward className="mr-2 h-4 w-4" />
-                        Lewati periode
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => handleDelete(bill)}
-                        className="text-destructive focus:text-destructive"
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Hapus
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </CardContent>
-            </Card>
+            <StackedCard
+              key={bill.id}
+              id={bill.id}
+              index={index}
+              color={bill.categories?.color || FALLBACK_COLOR}
+              muted={isPaid}
+              expanded={isExpanded}
+              onToggle={() => setExpandedId(isExpanded ? null : bill.id)}
+              leading={
+                <StackedCardIcon muted={isPaid}>{bill.categories?.icon || "🧾"}</StackedCardIcon>
+              }
+              title={bill.name}
+              subtitle={
+                bill.categories?.name ?? intervalLabel(bill.interval_unit, bill.interval_count)
+              }
+              amount={<FormattedCurrency amount={Number(bill.amount)} />}
+              badge={
+                <StackedCardBadge
+                  className={cn(
+                    status === "overdue" && "bg-white font-bold text-rose-600",
+                    status === "due" && days <= 3 && "bg-white/95 font-bold text-slate-900",
+                    status === "due" && days > 3 && "bg-black/25",
+                    status === "later" && "bg-black/20 text-white/90",
+                    status === "paid" && "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+                  )}
+                >
+                  {badge}
+                </StackedCardBadge>
+              }
+            >
+              <p className={cn("text-xs", isPaid ? "text-muted-foreground" : "text-white/85")}>
+                {intervalLabel(bill.interval_unit, bill.interval_count)} · jatuh tempo{" "}
+                {formatDueDate(bill.next_due_date)}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={() => setPayingBill(bill)}
+                  className={stackedActionClass(isPaid, true)}
+                >
+                  {isPaid ? "Bayar periode berikutnya" : "Bayar"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleSkip(bill)}
+                  aria-label={`Lewati periode ${bill.name}`}
+                  title="Lewati periode"
+                  className={stackedActionClass(isPaid)}
+                >
+                  <SkipForward className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setEditingBill(bill)}
+                  aria-label={`Edit ${bill.name}`}
+                  title="Edit"
+                  className={stackedActionClass(isPaid)}
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleDelete(bill)}
+                  aria-label={`Hapus ${bill.name}`}
+                  title="Hapus"
+                  className={cn(
+                    stackedActionClass(isPaid),
+                    isPaid && "text-destructive hover:text-destructive",
+                  )}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </StackedCard>
           );
         })}
-      </div>
+      </StackedCardList>
 
       {bills.length === 0 && (
         <div className="text-center py-12 text-muted-foreground">

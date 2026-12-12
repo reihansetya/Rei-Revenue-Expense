@@ -29,6 +29,8 @@ interface FilterBarProps {
   accounts: Account[];
   categories: Category[];
   monthOptions: MonthOption[];
+  // Read on mount only (e.g. a category preselected from a dashboard link)
+  initialFilters?: FilterState;
   onFilterChange: (filters: FilterState) => void;
   onAddClick: () => void;
 }
@@ -49,16 +51,20 @@ export function FilterBar({
   accounts,
   categories,
   monthOptions,
+  initialFilters,
   onFilterChange,
   onAddClick,
 }: FilterBarProps) {
-  const [filters, setFilters] = useState<FilterState>({
-    search: "",
-    type: "all",
-    categoryIds: [],
-    accountIds: [],
-    period: "current",
-  });
+  const [filters, setFilters] = useState<FilterState>(
+    () =>
+      initialFilters ?? {
+        search: "",
+        type: "all",
+        categoryIds: [],
+        accountIds: [],
+        period: "current",
+      },
+  );
 
   const [showCustomRange, setShowCustomRange] = useState(false);
 
@@ -170,7 +176,7 @@ export function FilterBar({
       const v = value as string;
       if (v === "current") return "Bulan Ini";
       if (v === "last") return "Bulan Lalu";
-      if (v === "custom") return "Custom";
+      if (v === "custom") return "Pilih tanggal";
       const m = monthOptions.find((month) => month.key === v);
       return m ? m.label : v;
     }
@@ -408,7 +414,7 @@ export function FilterBar({
             <SelectItem value="custom">
               <span className="flex items-center gap-2">
                 <Calendar className="h-4 w-4" />
-                Custom Range
+                Pilih tanggal
               </span>
             </SelectItem>
           </SelectContent>

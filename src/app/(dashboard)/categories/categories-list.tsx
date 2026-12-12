@@ -131,17 +131,19 @@ export function CategoriesList({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8"
+                    className="h-10 w-10 md:h-8 md:w-8"
                     onClick={() => setEditingCategory(category)}
+                    aria-label={`Edit kategori ${category.name}`}
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 text-destructive hover:text-destructive"
+                    className="h-10 w-10 md:h-8 md:w-8 text-destructive hover:text-destructive"
                     onClick={() => handleDelete(category.id ?? "")}
                     disabled={deleteMutation.isPending}
+                    aria-label={`Hapus kategori ${category.name}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>

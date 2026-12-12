@@ -243,7 +243,7 @@ export function GoldHoldings({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 shrink-0"
+                    className="h-10 w-10 md:h-8 md:w-8 shrink-0"
                     onClick={() => setEditing(h)}
                     aria-label={`Koreksi ${h.account.name}`}
                     title="Koreksi gram / modal"

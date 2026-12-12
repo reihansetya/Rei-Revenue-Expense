@@ -28,7 +28,7 @@ export async function createCategory(formData: FormData) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const name = formData.get("name") as string;
   const type = formData.get("type") as string;
@@ -59,7 +59,7 @@ export async function updateCategory(id: string, formData: FormData) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const name = formData.get("name") as string;
   const type = formData.get("type") as string;
@@ -87,7 +87,7 @@ export async function deleteCategory(id: string) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
   const { error } = await supabase
     .from("categories")

@@ -18,7 +18,7 @@ import {
 import { PWAManualInstall } from "../pwa-manual-install";
 
 const navigation = [
-  { name: "Dashboard", href: "/", icon: Home },
+  { name: "Beranda", href: "/", icon: Home },
   { name: "Siklus", href: "/cycles", icon: CalendarRange },
   { name: "Transaksi", href: "/transactions", icon: ReceiptText },
   { name: "Transfer", href: "/transfers", icon: ArrowRightLeft },
@@ -49,6 +49,7 @@ export function Sidebar() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-3 py-2 transition-all",
                     isActive

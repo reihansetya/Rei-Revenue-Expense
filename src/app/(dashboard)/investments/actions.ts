@@ -34,7 +34,7 @@ export async function updateGoldHolding(
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
-  if (!user) return { error: "Not authenticated" };
+  if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
   if (!(grams >= 0) || !(invested >= 0)) return { error: "Gram dan modal tidak valid" };
 
   const { data: account, error: fetchError } = await supabase
