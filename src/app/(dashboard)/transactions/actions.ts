@@ -5,29 +5,29 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { todayWIB } from "@/lib/utils";
 import { TRANSACTIONS_PAGE_SIZE } from "@/lib/transactions";
+import { toCsv } from "@/lib/csv";
 import { getBudgetAlert } from "@/lib/budget-alert";
 import { sendTelegramMessage } from "@/lib/telegram/utils";
 
-export async function getTransactions(
-  filters?: {
-    type?: string;
-    search?: string;
-    startDate?: string;
-    endDate?: string;
-    categoryId?: string | string[];
-    accountId?: string | string[];
-  },
-  offset = 0,
+type TransactionFilters = {
+  type?: string;
+  search?: string;
+  startDate?: string;
+  endDate?: string;
+  categoryId?: string | string[];
+  accountId?: string | string[];
+};
+
+// The filtered, newest-first query shared by the list and the CSV export, so both always agree
+function filteredTransactions(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  filters?: TransactionFilters,
 ) {
-  const supabase = await createClient();
-  const user = await getAuthUser(supabase);
-
-  if (!user) return [];
-
   let query = supabase
     .from("transactions")
     .select("*, accounts(name), categories(name, icon, color)")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .order("date", { ascending: false })
     .order("created_at", { ascending: false })
     // Tie-breaker so rows never move between pages
@@ -61,8 +61,17 @@ export async function getTransactions(
     query = query.eq("account_id", filters.accountId);
   }
 
+  return query;
+}
+
+export async function getTransactions(filters?: TransactionFilters, offset = 0) {
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+
+  if (!user) return [];
+
   // One page; the client asks for the next one with offset
-  const { data, error } = await query.range(
+  const { data, error } = await filteredTransactions(supabase, user.id, filters).range(
     offset,
     offset + TRANSACTIONS_PAGE_SIZE - 1,
   );
@@ -73,6 +82,44 @@ export async function getTransactions(
   }
 
   return data;
+}
+
+const EXPORT_BATCH = 1000; // PostgREST returns at most 1000 rows per request
+
+/** Every transaction matching the filters as a CSV file for Excel (not just the loaded page). */
+export async function exportTransactions(
+  filters?: TransactionFilters,
+): Promise<{ success: boolean; csv?: string; count?: number; error?: string }> {
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+  if (!user) return { success: false, error: "Sesi berakhir, silakan masuk lagi" };
+
+  const rows: Awaited<ReturnType<typeof getTransactions>> = [];
+  for (let offset = 0; ; offset += EXPORT_BATCH) {
+    const { data, error } = await filteredTransactions(supabase, user.id, filters).range(
+      offset,
+      offset + EXPORT_BATCH - 1,
+    );
+    if (error) {
+      console.error("Error exporting transactions:", error);
+      return { success: false, error: "Gagal mengekspor transaksi" };
+    }
+    rows.push(...data);
+    if (data.length < EXPORT_BATCH) break;
+  }
+
+  const csv = toCsv(rows, [
+    { header: "Tanggal", value: (t) => t.date },
+    { header: "Tipe", value: (t) => (t.type === "income" ? "Pemasukan" : "Pengeluaran") },
+    { header: "Kategori", value: (t) => t.categories?.name ?? "" },
+    { header: "Dompet", value: (t) => t.accounts?.name ?? "" },
+    { header: "Catatan", value: (t) => t.description ?? "" },
+    // Whole rupiah (Indonesian Excel reads "." as a thousands mark), signed so SUM gives the net
+    { header: "Jumlah", value: (t) => (t.type === "expense" ? -1 : 1) * Math.round(Number(t.amount)) },
+    { header: "Sumber", value: (t) => (t.source === "telegram" ? "Telegram" : "Web") },
+  ]);
+
+  return { success: true, csv, count: rows.length };
 }
 
 export async function getAvailableMonths() {

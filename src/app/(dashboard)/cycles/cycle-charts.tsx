@@ -17,6 +17,7 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -31,7 +32,6 @@ import { Label } from "@/components/ui/label";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
 import { useHideNominal } from "@/components/providers/hide-nominal-provider";
 import {
-  DEFAULT_DAILY_TARGETS,
   dayNameId,
   formatDateId,
   isWeekend,
@@ -39,6 +39,7 @@ import {
   type DailyTargets,
 } from "@/lib/cycle";
 import { cn } from "@/lib/utils";
+import { useDailyTargets } from "@/queries/cycles";
 import type { CycleData } from "./actions";
 
 const INCOME = "#10B981";
@@ -173,8 +174,6 @@ export function ChangeBadge({ pct }: { pct: number | null }) {
 }
 
 
-const TARGETS_KEY = "expense-tracker-daily-targets";
-
 // Same input as the transaction amount field: numeric keypad on phones, "200.000" formatting.
 // 0 is shown as an empty field, otherwise clearing the field leaves a "0" that typed digits append to.
 function TargetInput({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
@@ -192,27 +191,6 @@ function TargetInput({ id, value, onChange }: { id: string; value: number; onCha
       onValueChange={({ floatValue }) => onChange(floatValue ?? 0)}
     />
   );
-}
-
-// Stored per device. HideNominalProvider renders the dashboard only on the client,
-// so reading localStorage in the initializer cannot cause a hydration mismatch.
-function useDailyTargets() {
-  const [targets, setTargets] = useState<DailyTargets>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(TARGETS_KEY) ?? "null");
-      if (saved && Number.isFinite(saved.weekday) && Number.isFinite(saved.weekend)) return saved;
-    } catch {
-      // ignore corrupt value, fall back to defaults
-    }
-    return DEFAULT_DAILY_TARGETS;
-  });
-
-  const save = (next: DailyTargets) => {
-    setTargets(next);
-    localStorage.setItem(TARGETS_KEY, JSON.stringify(next));
-  };
-
-  return { targets, save };
 }
 
 function TargetDialog({
@@ -239,7 +217,7 @@ function TargetDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Target jajan harian</DialogTitle>
-          <DialogDescription>Di luar Tagihan dan Investasi. Tersimpan di perangkat ini.</DialogDescription>
+          <DialogDescription>Di luar Tagihan dan Investasi. Tersimpan di akun, sama di semua perangkat.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
@@ -283,8 +261,24 @@ export function DailyJajanChart({
   isCurrent: boolean;
 }) {
   const fmt = useChartFormatters();
-  const { targets, save } = useDailyTargets();
+  const { targets, save, isLoading: targetsLoading } = useDailyTargets();
   const [editing, setEditing] = useState(false);
+
+  // Wait for the account's targets so the default ones never flash first
+  if (targetsLoading) {
+    return (
+      <Card aria-busy="true">
+        <CardHeader>
+          <CardTitle className="text-base">Jajan Harian</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-[200px] w-full" />
+        </CardContent>
+      </Card>
+    );
+  }
 
   const rows = data.map((d) => ({ ...d, target: targetFor(d.date, targets), weekend: isWeekend(d.date) }));
   const elapsed = rows.slice(0, elapsedDays);

@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { Search, Plus, Calendar, Check, ChevronDown } from "lucide-react";
+import { Search, Plus, Calendar, Check, ChevronDown, Download, Loader2 } from "lucide-react";
 import { Account, Category } from "@/types";
 import { DateRangePicker } from "./date-range-picker";
 import {
@@ -33,6 +33,8 @@ interface FilterBarProps {
   initialFilters?: FilterState;
   onFilterChange: (filters: FilterState) => void;
   onAddClick: () => void;
+  onExportClick: () => void;
+  exporting?: boolean;
 }
 
 export interface FilterState {
@@ -54,6 +56,8 @@ export function FilterBar({
   initialFilters,
   onFilterChange,
   onAddClick,
+  onExportClick,
+  exporting = false,
 }: FilterBarProps) {
   const [filters, setFilters] = useState<FilterState>(
     () =>
@@ -419,7 +423,23 @@ export function FilterBar({
             </SelectItem>
           </SelectContent>
         </Select>
-        <Button onClick={onAddClick} size="sm" className="ml-auto shrink-0">
+        <Button
+          onClick={onExportClick}
+          disabled={exporting}
+          variant="outline"
+          size="sm"
+          aria-label="Ekspor CSV"
+          title="Ekspor transaksi sesuai filter ke CSV"
+          className="ml-auto shrink-0 max-md:h-10 max-md:w-10 max-md:px-0"
+        >
+          {exporting ? (
+            <Loader2 className="h-4 w-4 animate-spin md:mr-1" />
+          ) : (
+            <Download className="h-4 w-4 md:mr-1" />
+          )}
+          <span className="max-md:sr-only">Ekspor</span>
+        </Button>
+        <Button onClick={onAddClick} size="sm" className="shrink-0">
           <Plus className="h-4 w-4 mr-1" />
           Tambah
         </Button>

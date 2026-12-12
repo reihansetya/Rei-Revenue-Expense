@@ -4,7 +4,7 @@
 export const PAYDAY = 28; // every month has a 28th, so cycle starts never need clamping
 export const DATA_START = "2026-03-14"; // first recorded transaction
 export const EARLIEST_CYCLE_START = "2026-02-28"; // cycle containing DATA_START (partial)
-// Default daily jajan targets; the user can override them on the /cycles page (stored per device)
+// Default daily jajan targets; the user can override them on the /cycles page (stored on the profile)
 export const DEFAULT_DAILY_TARGETS = { weekday: 100_000, weekend: 100_000 };
 export type DailyTargets = typeof DEFAULT_DAILY_TARGETS;
 

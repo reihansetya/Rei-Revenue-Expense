@@ -22,6 +22,7 @@ import {
   useUpdateTransaction,
   TransactionWithRelations,
 } from "@/queries/transactions";
+import { useCategoryUsage } from "@/queries/categories";
 
 interface TransactionFormDialogProps {
   open: boolean;
@@ -79,7 +80,11 @@ export function TransactionFormDialog({
   // The dialog focuses the amount first, so the numeric keypad opens right away
   const amountRef = useRef<HTMLInputElement>(null);
 
-  const filteredCategories = categories.filter((c) => c.type === selectedType);
+  // Most used (last 90 days) first; ties keep the alphabetical order (sort is stable)
+  const { data: usage = {} } = useCategoryUsage();
+  const filteredCategories = categories
+    .filter((c) => c.type === selectedType)
+    .sort((a, b) => (usage[b.id] ?? 0) - (usage[a.id] ?? 0));
 
   // Only IDs that still exist are used (a remembered account may have been deleted)
   const selectedCategory = filteredCategories.find(
@@ -210,7 +215,7 @@ export function TransactionFormDialog({
               <div
                 role="radiogroup"
                 aria-labelledby="category-label"
-                className="grid grid-cols-4 gap-2"
+                className="flex flex-wrap gap-2"
               >
                 {filteredCategories.map((cat) => {
                   const isSelected = cat.id === selectedCategory?.id;
@@ -224,7 +229,7 @@ export function TransactionFormDialog({
                         setSelectedCategoryId(isSelected ? "" : cat.id)
                       }
                       className={cn(
-                        "flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "inline-flex h-10 max-w-full items-center gap-1.5 rounded-full border px-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-8",
                         isSelected
                           ? "border-transparent ring-2"
                           : "hover:bg-muted",
@@ -238,10 +243,10 @@ export function TransactionFormDialog({
                           : undefined
                       }
                     >
-                      <span className="text-xl leading-none">{cat.icon}</span>
+                      <span className="text-base leading-none">{cat.icon}</span>
                       <span
                         className={cn(
-                          "w-full truncate text-center text-[11px] leading-tight",
+                          "truncate text-sm leading-none",
                           isSelected ? "font-semibold" : "text-muted-foreground",
                         )}
                       >
@@ -262,43 +267,46 @@ export function TransactionFormDialog({
             )}
           </div>
 
-          {/* Akun — controlled, tidak pakai name di Select */}
-          <div className="space-y-2">
-            <Label>Dompet</Label>
-            <Select
-              value={selectedAccount?.id ?? ""}
-              onValueChange={(val) => setSelectedAccountId(val || "")}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Pilih dompet">
-                  {selectedAccount ? selectedAccount.name : "Pilih dompet"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {accounts.map((acc) => (
-                  <SelectItem key={acc.id} value={acc.id}>
-                    {acc.name}
-                  </SelectItem>
-                ))}
-                {accounts.length === 0 && (
-                  <SelectItem value="none" disabled>
-                    Belum ada dompet
-                  </SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-          </div>
+          {/* Dompet and Tanggal side by side to keep the sheet short */}
+          <div className="grid grid-cols-2 gap-3">
+            {/* Akun — controlled, tidak pakai name di Select */}
+            <div className="min-w-0 space-y-2">
+              <Label>Dompet</Label>
+              <Select
+                value={selectedAccount?.id ?? ""}
+                onValueChange={(val) => setSelectedAccountId(val || "")}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Pilih dompet">
+                    {selectedAccount ? selectedAccount.name : "Pilih dompet"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((acc) => (
+                    <SelectItem key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </SelectItem>
+                  ))}
+                  {accounts.length === 0 && (
+                    <SelectItem value="none" disabled>
+                      Belum ada dompet
+                    </SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="date">Tanggal</Label>
-            <Input
-              id="date"
-              name="date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              required
-            />
+            <div className="min-w-0 space-y-2">
+              <Label htmlFor="date">Tanggal</Label>
+              <Input
+                id="date"
+                name="date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                required
+              />
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -311,9 +319,17 @@ export function TransactionFormDialog({
             />
           </div>
 
-          {/* Phone: two big buttons at the bottom (close with the X or a tap outside).
+          {/* Phone: two big buttons pinned to the bottom of the sheet, so they stay visible
+              while the form scrolls (close with the X or a tap outside). The negative bottom
+              margin cancels the sheet's own bottom padding so the bar sits on the edge.
               Desktop: Batal / tambah lagi / Simpan on the right. */}
-          <div className="grid grid-cols-2 gap-2 pt-2 md:flex md:justify-end">
+          <div
+            className={cn(
+              "grid grid-cols-2 gap-2 pt-2 md:flex md:justify-end",
+              "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:-mb-[calc(1rem+env(safe-area-inset-bottom))]",
+              "max-md:border-t max-md:bg-background max-md:px-4 max-md:pt-3 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]",
+            )}
+          >
             <Button
               type="button"
               variant="outline"

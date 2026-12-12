@@ -4,6 +4,7 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
+  getCategoryUsage,
 } from "@/app/(dashboard)/categories/actions";
 import { Category } from "@/types";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { toast } from "sonner";
 
 export const categoryKeys = {
   all: ["categories"] as const,
+  usage: ["categories", "usage"] as const,
 };
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
@@ -24,6 +26,16 @@ export function useCategories() {
       return data as Category[];
     },
     staleTime: 30 * 60 * 1000, // 30 menit (kategori jarang berubah)
+  });
+}
+
+// Category use counts (last 90 days) for ordering the transaction form's chips.
+// Not refreshed after each save, so chips don't jump around while entering several in a row.
+export function useCategoryUsage() {
+  return useQuery({
+    queryKey: categoryKeys.usage,
+    queryFn: () => getCategoryUsage(),
+    staleTime: 30 * 60 * 1000,
   });
 }
 

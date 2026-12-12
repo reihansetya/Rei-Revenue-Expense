@@ -16,8 +16,10 @@ import { toast } from "sonner";
 import {
   useTransactions,
   useDeleteTransaction,
+  filtersToQueryParams,
   TransactionWithRelations,
 } from "@/queries/transactions";
+import { exportTransactions } from "./actions";
 
 interface MonthOption {
   key: string;
@@ -151,6 +153,7 @@ export function TransactionsList({
   initialFilters?: FilterState;
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [editingTransaction, setEditingTransaction] =
     useState<TransactionWithRelations | null>(null);
   const [currentFilters, setCurrentFilters] = useState<FilterState>(
@@ -198,6 +201,41 @@ export function TransactionsList({
     setCurrentFilters(filters);
   };
 
+  // Every row matching the current filters (not just the loaded pages), as a CSV download
+  async function handleExport() {
+    setExporting(true);
+    try {
+      const params = filtersToQueryParams(currentFilters);
+      const result = await exportTransactions(params);
+      if (!result.success || result.csv === undefined) {
+        toast.error(result.error ?? "Gagal mengekspor transaksi");
+        return;
+      }
+      if (!result.count) {
+        toast("Tidak ada transaksi untuk diekspor");
+        return;
+      }
+
+      const range =
+        params.startDate && params.endDate ? `${params.startDate}_${params.endDate}` : "semua";
+      const url = URL.createObjectURL(new Blob([result.csv], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `transaksi_${range}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Give the browser a moment to start the download before freeing the file
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+
+      toast.success(`${result.count} transaksi diekspor`);
+    } catch {
+      toast.error("Gagal mengekspor transaksi");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   function setPending(id: string, pending: boolean) {
     setPendingDeleteIds((prev) => {
       const next = new Set(prev);
@@ -241,6 +279,8 @@ export function TransactionsList({
         initialFilters={currentFilters}
         onFilterChange={handleFilterChange}
         onAddClick={() => setDialogOpen(true)}
+        onExportClick={handleExport}
+        exporting={exporting}
       />
 
       {/* Loading State */}

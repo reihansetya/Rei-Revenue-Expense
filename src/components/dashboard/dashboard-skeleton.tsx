@@ -1,5 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { SafeToSpendSkeleton } from "@/components/dashboard/safe-to-spend";
 
 // Mirrors the dashboard layout: used by the route's loading.tsx and while the first fetch runs
 function StatCardSkeleton({ compact = false }: { compact?: boolean }) {
@@ -48,6 +49,8 @@ export function DashboardSkeleton() {
           <StatCardSkeleton compact />
         </div>
       </div>
+
+      <SafeToSpendSkeleton />
 
       {/* Charts row: pie + bar */}
       <div className="grid gap-4 md:grid-cols-2">

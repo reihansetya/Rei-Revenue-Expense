@@ -12,9 +12,57 @@ import {
   getCycleRange,
   isPartialCycle,
   shiftCycle,
+  type DailyTargets,
 } from "@/lib/cycle";
 
 type Num = number | string; // Postgres numeric may arrive as a string
+
+/** The account's daily jajan targets, or null if never set (the client then uses defaults). */
+export async function getDailyTargets(): Promise<DailyTargets | null> {
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+  if (!user) return null;
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("jajan_target_weekday, jajan_target_weekend")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    console.error("getDailyTargets failed:", error);
+    throw new Error("Gagal memuat target jajan");
+  }
+  if (data?.jajan_target_weekday == null || data?.jajan_target_weekend == null) return null;
+  return { weekday: Number(data.jajan_target_weekday), weekend: Number(data.jajan_target_weekend) };
+}
+
+const MAX_TARGET = 1_000_000_000;
+const validTarget = (v: unknown): v is number =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_TARGET;
+
+export async function saveDailyTargets(
+  targets: DailyTargets,
+): Promise<{ success: boolean; error?: string }> {
+  if (!validTarget(targets?.weekday) || !validTarget(targets?.weekend)) {
+    return { success: false, error: "Target tidak valid" };
+  }
+
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+  if (!user) return { success: false, error: "Sesi berakhir, silakan masuk lagi" };
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ jajan_target_weekday: targets.weekday, jajan_target_weekend: targets.weekend })
+    .eq("user_id", user.id);
+
+  if (error) {
+    console.error("saveDailyTargets failed:", error);
+    return { success: false, error: "Gagal menyimpan target jajan" };
+  }
+  return { success: true };
+}
 type Kind = "jajan" | "tagihan" | "investasi" | "balancing";
 
 interface CycleStatsRpc {

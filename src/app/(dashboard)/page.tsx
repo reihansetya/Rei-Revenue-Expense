@@ -8,6 +8,7 @@ import { DailyTrendChart } from "@/components/dashboard/daily-trend-chart";
 import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import { BudgetProgress } from "@/components/dashboard/budget-progress";
 import { UpcomingBills } from "@/components/dashboard/upcoming-bills";
+import { SafeToSpend } from "@/components/dashboard/safe-to-spend";
 import { useDashboard } from "@/queries/dashboard";
 import { format, addMonths } from "date-fns";
 import { id as localeId } from "date-fns/locale";
@@ -104,6 +105,9 @@ export default function DashboardPage() {
           monthlyExpense={data.monthlyExpense}
           currentMonth={data.currentMonth}
         />
+
+        {/* Per-day spending room until payday */}
+        <SafeToSpend />
 
         {/* Overdue / due within 7 days (only shows if any) */}
         <UpcomingBills />

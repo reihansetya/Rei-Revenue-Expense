@@ -2,6 +2,8 @@
 
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { addDays } from "@/lib/cycle";
+import { todayWIB } from "@/lib/utils";
 
 export async function getCategories() {
   const supabase = await createClient();
@@ -22,6 +24,36 @@ export async function getCategories() {
   }
 
   return data;
+}
+
+const USAGE_DAYS = 90;
+
+/** How often each category was used in the last 90 days: { [categoryId]: count }. */
+export async function getCategoryUsage(): Promise<Record<string, number>> {
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+
+  if (!user) return {};
+
+  // Newest first, so if the 1000-row cap is ever hit the counts reflect recent habits
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("category_id")
+    .eq("user_id", user.id)
+    .not("category_id", "is", null)
+    .gte("date", addDays(todayWIB(), -USAGE_DAYS))
+    .order("date", { ascending: false });
+
+  if (error) {
+    console.error("Error fetching category usage:", error);
+    return {};
+  }
+
+  const usage: Record<string, number> = {};
+  for (const { category_id } of data) {
+    if (category_id) usage[category_id] = (usage[category_id] ?? 0) + 1;
+  }
+  return usage;
 }
 
 export async function createCategory(formData: FormData) {

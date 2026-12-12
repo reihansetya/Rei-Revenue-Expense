@@ -5,7 +5,8 @@ import { ChevronLeft, ChevronRight, ArrowUpCircle, ArrowDownCircle, PiggyBank, P
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
-import { useCycle } from "@/queries/cycles";
+import { useQuery } from "@tanstack/react-query";
+import { dailyTargetsQueryOptions, useCycle } from "@/queries/cycles";
 import { EARLIEST_CYCLE_START, getCycleRange, shiftCycle } from "@/lib/cycle";
 import { cn, todayWIB } from "@/lib/utils";
 import { HistoryChart, BreakdownList, DailyJajanChart, ChangeBadge } from "./cycle-charts";
@@ -16,6 +17,8 @@ export default function CyclesPage() {
   const [currentStart] = useState(() => getCycleRange(todayWIB()).start);
   const [start, setStart] = useState(currentStart);
   const { data, isLoading, isFetching, error, refetch } = useCycle(start);
+  // Start loading the jajan targets now, alongside the cycle data, instead of after it
+  useQuery(dailyTargetsQueryOptions);
 
   const canPrev = start > EARLIEST_CYCLE_START;
   const canNext = start < currentStart;
