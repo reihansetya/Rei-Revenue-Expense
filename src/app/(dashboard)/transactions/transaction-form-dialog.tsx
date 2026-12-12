@@ -13,7 +13,8 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { NumericFormat } from "react-number-format";
-import { todayWIB } from "@/lib/utils";
+import Link from "next/link";
+import { cn, todayWIB } from "@/lib/utils";
 import {
   useCreateTransaction,
   useUpdateTransaction,
@@ -198,34 +199,63 @@ export function TransactionFormDialog({
             />
           </div>
 
-          {/* Kategori — controlled, tidak pakai name di Select */}
+          {/* Kategori: one tap on a chip; tapping the selected chip clears it (category is optional) */}
           <div className="space-y-2">
-            <Label>Kategori</Label>
-            <Select
-              value={selectedCategory?.id ?? ""}
-              onValueChange={(val) => setSelectedCategoryId(val || "")}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Pilih kategori">
-                  {selectedCategory
-                    ? `${selectedCategory.icon} ${selectedCategory.name}`
-                    : "Pilih kategori"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {filteredCategories.map((cat) => (
-                  <SelectItem key={cat.id} value={cat.id}>
-                    {cat.icon} {cat.name}
-                  </SelectItem>
-                ))}
-                {filteredCategories.length === 0 && (
-                  <SelectItem value="none" disabled>
-                    Belum ada kategori{" "}
-                    {selectedType === "income" ? "pemasukan" : "pengeluaran"}
-                  </SelectItem>
-                )}
-              </SelectContent>
-            </Select>
+            <Label id="category-label">Kategori</Label>
+            {filteredCategories.length > 0 ? (
+              <div
+                role="radiogroup"
+                aria-labelledby="category-label"
+                className="grid grid-cols-4 gap-2"
+              >
+                {filteredCategories.map((cat) => {
+                  const isSelected = cat.id === selectedCategory?.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() =>
+                        setSelectedCategoryId(isSelected ? "" : cat.id)
+                      }
+                      className={cn(
+                        "flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        isSelected
+                          ? "border-transparent ring-2"
+                          : "hover:bg-muted",
+                      )}
+                      style={
+                        isSelected
+                          ? {
+                              backgroundColor: `${cat.color}20`,
+                              ["--tw-ring-color" as string]: cat.color,
+                            }
+                          : undefined
+                      }
+                    >
+                      <span className="text-xl leading-none">{cat.icon}</span>
+                      <span
+                        className={cn(
+                          "w-full truncate text-center text-[11px] leading-tight",
+                          isSelected ? "font-semibold" : "text-muted-foreground",
+                        )}
+                      >
+                        {cat.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Belum ada kategori{" "}
+                {selectedType === "income" ? "pemasukan" : "pengeluaran"}.{" "}
+                <Link href="/categories" className="text-primary underline">
+                  Tambah di halaman Kategori
+                </Link>
+              </p>
+            )}
           </div>
 
           {/* Akun — controlled, tidak pakai name di Select */}
