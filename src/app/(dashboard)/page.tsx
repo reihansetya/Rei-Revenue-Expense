@@ -13,6 +13,8 @@ import { format, addMonths } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
+import { cn } from "@/lib/utils";
 
 export default function DashboardPage() {
   const [currentMonth, setCurrentMonth] = useState(() => {
@@ -20,7 +22,8 @@ export default function DashboardPage() {
     return format(now, "yyyy-MM");
   });
 
-  const { data, isLoading, error } = useDashboard(currentMonth);
+  // isPlaceholderData: still showing the previous month while the selected one loads
+  const { data, isLoading, isPlaceholderData, error } = useDashboard(currentMonth);
 
   const handlePreviousMonth = () => {
     setCurrentMonth((prev) =>
@@ -51,11 +54,7 @@ export default function DashboardPage() {
   }
 
   if (isLoading || !data) {
-    return (
-      <div className="flex items-center justify-center min-h-100">
-        <p className="text-muted-foreground">Memuat data...</p>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   return (
@@ -67,47 +66,66 @@ export default function DashboardPage() {
           <p className="text-sm text-muted-foreground">{currentMonthLabel}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" onClick={handlePreviousMonth}>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={handlePreviousMonth}
+            aria-label="Bulan sebelumnya"
+          >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <Button variant="outline" size="icon" onClick={handleNextMonth}>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={handleNextMonth}
+            aria-label="Bulan berikutnya"
+          >
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <SummaryCards
-        totalBalance={data.totalBalance}
-        walletBalance={data.walletBalance}
-        cashBalance={data.cashBalance}
-        digitalBalance={data.digitalBalance}
-        investmentBalance={data.investmentBalance}
-        monthlyIncome={data.monthlyIncome}
-        monthlyExpense={data.monthlyExpense}
-        currentMonth={data.currentMonth}
-      />
+      <div
+        className={cn(
+          "flex flex-col gap-6 transition-opacity",
+          isPlaceholderData && "opacity-60 pointer-events-none",
+        )}
+        aria-busy={isPlaceholderData}
+      >
 
-      {/* Overdue / due within 7 days (only shows if any) */}
-      <UpcomingBills />
-
-      {/* Charts Row 1: Pie + Bar */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <SpendingPieChart
-          data={data.spendingByCategory}
-          totalExpense={data.monthlyExpense}
+        {/* Summary Cards */}
+        <SummaryCards
+          totalBalance={data.totalBalance}
+          walletBalance={data.walletBalance}
+          cashBalance={data.cashBalance}
+          digitalBalance={data.digitalBalance}
+          investmentBalance={data.investmentBalance}
+          monthlyIncome={data.monthlyIncome}
+          monthlyExpense={data.monthlyExpense}
+          currentMonth={data.currentMonth}
         />
-        <MonthlyBarChart data={data.monthlyTrend} />
+
+        {/* Overdue / due within 7 days (only shows if any) */}
+        <UpcomingBills />
+
+        {/* Charts Row 1: Pie + Bar */}
+        <div className="grid gap-4 md:grid-cols-2">
+          <SpendingPieChart
+            data={data.spendingByCategory}
+            totalExpense={data.monthlyExpense}
+          />
+          <MonthlyBarChart data={data.monthlyTrend} />
+        </div>
+
+        {/* Budget Progress (Only shows if budget is set) */}
+        <BudgetProgress data={data.budgetProgress} />
+
+        {/* Charts Row 2: Line Chart */}
+        <DailyTrendChart data={data.dailyData} />
+
+        {/* Recent Transactions */}
+        <RecentTransactions transactions={data.recentTransactions || []} />
       </div>
-
-      {/* Budget Progress (Only shows if budget is set) */}
-      <BudgetProgress data={data.budgetProgress} />
-
-      {/* Charts Row 2: Line Chart */}
-      <DailyTrendChart data={data.dailyData} />
-
-      {/* Recent Transactions */}
-      <RecentTransactions transactions={data.recentTransactions || []} />
     </div>
   );
 }
