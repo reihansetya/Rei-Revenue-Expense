@@ -44,13 +44,22 @@ export function TransactionsList({
   monthOptions: MonthOption[];
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingTransaction, setEditingTransaction] =
+    useState<TransactionWithRelations | null>(null);
   const [currentFilters, setCurrentFilters] = useState<FilterState>(DEFAULT_FILTERS);
 
-  // Server data only seeds the default filter; any other filter fetches normally.
-  const { data: transactions = [], isLoading } = useTransactions(
+  // Server data only seeds the first page of the default filter; anything else fetches normally.
+  const {
+    data,
+    isLoading,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useTransactions(
     currentFilters,
     currentFilters === DEFAULT_FILTERS ? initialTransactions : undefined,
   );
+  const transactions = data?.pages.flat() ?? [];
   const deleteMutation = useDeleteTransaction();
 
   // Handle filter change
@@ -98,73 +107,100 @@ export function TransactionsList({
         <TransactionsListSkeleton count={5} />
       ) : (
         <div className="space-y-2">
-          {transactions.map((transaction) => (
-            <Card key={transaction.id} className="overflow-hidden">
-              <CardContent className="flex items-center gap-2 p-3">
-                <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-                  <div
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base"
-                    style={{
-                      backgroundColor: transaction.categories
-                        ? `${transaction.categories.color}20`
-                        : transaction.type === "income"
-                          ? "#10B98120"
-                          : "#EF444420",
-                    }}
+          {transactions.map((transaction) => {
+            const categoryName =
+              transaction.categories?.name ||
+              (transaction.type === "income" ? "Pemasukan" : "Pengeluaran");
+            // Only income/expense rows go through the transaction form
+            const canEdit =
+              transaction.type === "income" || transaction.type === "expense";
+
+            return (
+              <Card key={transaction.id} className="overflow-hidden">
+                <CardContent className="flex items-center gap-1 p-0 pr-2">
+                  {/* Tapping the row opens the edit form */}
+                  <button
+                    type="button"
+                    onClick={() => setEditingTransaction(transaction)}
+                    disabled={!canEdit}
+                    aria-label={`Edit transaksi ${categoryName}`}
+                    className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden p-3 text-left rounded-l-lg transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent"
                   >
-                    {transaction.categories?.icon ||
-                      (transaction.type === "income" ? "💰" : "💸")}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-sm truncate">
-                      {transaction.categories?.name ||
-                        (transaction.type === "income"
-                          ? "Pemasukan"
-                          : "Pengeluaran")}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {transaction.description || "Tidak ada catatan"}
-                      {transaction.accounts && ` · ${transaction.accounts.name}`}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {format(new Date(transaction.date), "dd MMM yyyy", {
-                        locale: localeId,
-                      })}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <div className="text-right">
+                    <div
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base"
+                      style={{
+                        backgroundColor: transaction.categories
+                          ? `${transaction.categories.color}20`
+                          : transaction.type === "income"
+                            ? "#10B98120"
+                            : "#EF444420",
+                      }}
+                    >
+                      {transaction.categories?.icon ||
+                        (transaction.type === "income" ? "💰" : "💸")}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-sm truncate">{categoryName}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {transaction.description || "Tidak ada catatan"}
+                        {transaction.accounts && ` · ${transaction.accounts.name}`}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {format(new Date(transaction.date), "dd MMM yyyy", {
+                          locale: localeId,
+                        })}
+                      </p>
+                    </div>
                     <FormattedCurrency
                       amount={Number(transaction.amount)}
                       showSign
                       sign={transaction.type === "income" ? "+" : "-"}
-                      className={`text-sm font-semibold ${
+                      className={`shrink-0 text-right text-sm font-semibold ${
                         transaction.type === "income"
                           ? "text-emerald-500"
                           : "text-rose-500"
                       }`}
                     />
-                  </div>
+                  </button>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7 shrink-0 text-destructive hover:text-destructive"
+                    className="h-9 w-9 shrink-0 text-destructive hover:text-destructive"
                     onClick={() => handleDelete(transaction.id)}
                     disabled={deleteMutation.isPending}
+                    aria-label="Hapus transaksi"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                   </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                </CardContent>
+              </Card>
+            );
+          })}
 
           {transactions.length === 0 && (
             <div className="text-center py-12 text-muted-foreground">
               <ReceiptText className="h-12 w-12 mx-auto mb-4 opacity-50" />
               <p>Tidak ada transaksi yang cocok atau ditemukan.</p>
             </div>
+          )}
+
+          {/* Paging: a full page means there may be more */}
+          {hasNextPage ? (
+            <div className="flex justify-center pt-2">
+              <Button
+                variant="outline"
+                onClick={() => fetchNextPage()}
+                disabled={isFetchingNextPage}
+              >
+                {isFetchingNextPage ? "Memuat..." : "Muat lebih banyak"}
+              </Button>
+            </div>
+          ) : (
+            transactions.length > 0 && (
+              <p className="text-center text-xs text-muted-foreground pt-2">
+                Menampilkan semua {transactions.length} transaksi
+              </p>
+            )
           )}
         </div>
       )}
@@ -175,6 +211,17 @@ export function TransactionsList({
         accounts={accounts}
         categories={categories}
       />
+
+      {editingTransaction && (
+        <TransactionFormDialog
+          key={editingTransaction.id}
+          open
+          onClose={() => setEditingTransaction(null)}
+          accounts={accounts}
+          categories={categories}
+          transaction={editingTransaction}
+        />
+      )}
     </div>
   );
 }

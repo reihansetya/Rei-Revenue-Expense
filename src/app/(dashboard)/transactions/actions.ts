@@ -4,17 +4,21 @@ import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { todayWIB } from "@/lib/utils";
+import { TRANSACTIONS_PAGE_SIZE } from "@/lib/transactions";
 import { getBudgetAlert } from "@/lib/budget-alert";
 import { sendTelegramMessage } from "@/lib/telegram/utils";
 
-export async function getTransactions(filters?: {
-  type?: string;
-  search?: string;
-  startDate?: string;
-  endDate?: string;
-  categoryId?: string | string[];
-  accountId?: string | string[];
-}) {
+export async function getTransactions(
+  filters?: {
+    type?: string;
+    search?: string;
+    startDate?: string;
+    endDate?: string;
+    categoryId?: string | string[];
+    accountId?: string | string[];
+  },
+  offset = 0,
+) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
@@ -25,7 +29,9 @@ export async function getTransactions(filters?: {
     .select("*, accounts(name), categories(name, icon, color)")
     .eq("user_id", user.id)
     .order("date", { ascending: false })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    // Tie-breaker so rows never move between pages
+    .order("id", { ascending: false });
 
   if (filters?.type && filters.type !== "all") {
     query = query.eq("type", filters.type);
@@ -55,7 +61,11 @@ export async function getTransactions(filters?: {
     query = query.eq("account_id", filters.accountId);
   }
 
-  const { data, error } = await query.limit(100);
+  // One page; the client asks for the next one with offset
+  const { data, error } = await query.range(
+    offset,
+    offset + TRANSACTIONS_PAGE_SIZE - 1,
+  );
 
   if (error) {
     console.error("Error fetching transactions:", error);
@@ -159,6 +169,59 @@ export async function createTransaction(formData: FormData) {
   }
 
   revalidatePath("/transactions");
+  revalidatePath("/");
+  return { success: true };
+}
+
+// Account balances follow the edit via the on_transaction_updated trigger
+// (catatan/migrations/transaction-edit.sql): old effect undone, new one applied.
+export async function updateTransaction(id: string, formData: FormData) {
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+
+  if (!user) return { error: "Not authenticated" };
+
+  const type = formData.get("type") as string;
+  const amount = parseFloat(formData.get("amount") as string);
+  const description = formData.get("description") as string;
+  const date = formData.get("date") as string;
+  const account_id = formData.get("account_id") as string;
+  const category_id = formData.get("category_id") as string;
+
+  if (type !== "income" && type !== "expense") {
+    return { error: "Tipe transaksi tidak valid" };
+  }
+
+  if (!amount || amount <= 0) {
+    return { error: "Jumlah harus lebih dari 0" };
+  }
+
+  const { data, error } = await supabase
+    .from("transactions")
+    .update({
+      type,
+      amount,
+      description: description || null,
+      date,
+      account_id: account_id || null,
+      category_id: category_id || null,
+    })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .in("type", ["income", "expense"])
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  if (!data) {
+    return { error: "Transaksi tidak ditemukan" };
+  }
+
+  revalidatePath("/transactions");
+  revalidatePath("/bills");
   revalidatePath("/");
   return { success: true };
 }

@@ -1,7 +1,18 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getTransactions, createTransaction, deleteTransaction } from "@/app/(dashboard)/transactions/actions";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+  type InfiniteData,
+} from "@tanstack/react-query";
+import {
+  getTransactions,
+  createTransaction,
+  updateTransaction,
+  deleteTransaction,
+} from "@/app/(dashboard)/transactions/actions";
 import { FilterState } from "@/app/(dashboard)/transactions/filter-bar";
 import { accountKeys } from "@/queries/accounts";
+import { TRANSACTIONS_PAGE_SIZE } from "@/lib/transactions";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
@@ -15,9 +26,13 @@ export interface TransactionWithRelations {
   date: string;
   source: string;
   created_at: string;
+  account_id: string | null;
+  category_id: string | null;
   accounts: { name: string } | null;
   categories: { name: string; icon: string; color: string } | null;
 }
+
+type TransactionPages = InfiniteData<TransactionWithRelations[], number>;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -66,6 +81,14 @@ export function filtersToQueryParams(filters: FilterState) {
   };
 }
 
+// Everything a saved, edited or deleted transaction can change on screen
+function invalidateAfterTransactionChange(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: transactionKeys.all });
+  queryClient.invalidateQueries({ queryKey: accountKeys.all }); // saldo akun berubah
+  queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  queryClient.invalidateQueries({ queryKey: ["bills"] }); // a bill payment's transaction
+}
+
 // ─── Query Keys ───────────────────────────────────────────────────────────────
 
 export const transactionKeys = {
@@ -75,18 +98,25 @@ export const transactionKeys = {
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 
+// Paged list: each page holds up to TRANSACTIONS_PAGE_SIZE rows; a full page means
+// there may be more, so the list offers "Muat lebih banyak".
 export function useTransactions(
   filters: FilterState,
   initialData?: TransactionWithRelations[],
 ) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: transactionKeys.filtered(filters),
-    queryFn: async () => {
+    queryFn: async ({ pageParam }) => {
       const params = filtersToQueryParams(filters);
-      const data = await getTransactions(params);
+      const data = await getTransactions(params, pageParam);
       return data as TransactionWithRelations[];
     },
-    initialData,
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === TRANSACTIONS_PAGE_SIZE
+        ? allPages.length * TRANSACTIONS_PAGE_SIZE
+        : undefined,
+    initialData: initialData && { pages: [initialData], pageParams: [0] },
     staleTime: 60 * 1000, // 1 menit
   });
 }
@@ -104,12 +134,31 @@ export function useCreateTransaction() {
     },
     onSuccess: () => {
       toast.success("Transaksi berhasil ditambahkan", { duration: 1500 });
-      queryClient.invalidateQueries({ queryKey: transactionKeys.all });
-      queryClient.invalidateQueries({ queryKey: accountKeys.all }); // saldo akun berubah
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      invalidateAfterTransactionChange(queryClient);
     },
     onError: (error: Error) => {
       toast.error(error.message || "Gagal menambahkan transaksi", { closeButton: true });
+    },
+  });
+}
+
+export function useUpdateTransaction() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, formData }: { id: string; formData: FormData }) => {
+      const result = await updateTransaction(id, formData);
+      if (result?.error) {
+        throw new Error(result.error);
+      }
+      return result;
+    },
+    onSuccess: () => {
+      toast.success("Transaksi berhasil diperbarui", { duration: 1500 });
+      invalidateAfterTransactionChange(queryClient);
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Gagal memperbarui transaksi", { closeButton: true });
     },
   });
 }
@@ -130,14 +179,18 @@ export function useDeleteTransaction() {
       await queryClient.cancelQueries({ queryKey: transactionKeys.all });
 
       // Snapshot semua cached transaction queries untuk rollback
-      const previousQueries = queryClient.getQueriesData<TransactionWithRelations[]>({
+      const previousQueries = queryClient.getQueriesData<TransactionPages>({
         queryKey: transactionKeys.all,
       });
 
-      // Optimistic update: hapus dari semua cached queries
-      queryClient.setQueriesData<TransactionWithRelations[]>(
+      // Optimistic update: hapus dari setiap halaman di semua cached queries
+      queryClient.setQueriesData<TransactionPages>(
         { queryKey: transactionKeys.all },
-        (old) => old?.filter((t) => t.id !== id) ?? []
+        (old) =>
+          old && {
+            ...old,
+            pages: old.pages.map((page) => page.filter((t) => t.id !== id)),
+          },
       );
 
       return { previousQueries };
@@ -153,10 +206,7 @@ export function useDeleteTransaction() {
     },
     onSuccess: () => {
       toast.success("Transaksi berhasil dihapus", { duration: 1500 });
-      queryClient.invalidateQueries({ queryKey: transactionKeys.all });
-      queryClient.invalidateQueries({ queryKey: accountKeys.all }); // saldo akun berubah
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["bills"] }); // a bill payment reopens its period
+      invalidateAfterTransactionChange(queryClient); // includes bills: a bill payment reopens its period
     },
   });
 }

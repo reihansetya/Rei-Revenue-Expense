@@ -14,13 +14,20 @@ import {
 } from "@/components/ui/select";
 import { NumericFormat } from "react-number-format";
 import { todayWIB } from "@/lib/utils";
-import { useCreateTransaction } from "@/queries/transactions";
+import {
+  useCreateTransaction,
+  useUpdateTransaction,
+  TransactionWithRelations,
+} from "@/queries/transactions";
 
 interface TransactionFormDialogProps {
   open: boolean;
   onClose: () => void;
   accounts: Account[];
   categories: Category[];
+  // Set to edit this transaction; left out to add a new one.
+  // The form reads it only on mount, so render with key={transaction.id}.
+  transaction?: TransactionWithRelations;
 }
 
 // Last used account and category per type, so daily entries need fewer taps.
@@ -49,16 +56,21 @@ export function TransactionFormDialog({
   onClose,
   accounts,
   categories,
+  transaction,
 }: TransactionFormDialogProps) {
+  const isEdit = !!transaction;
   const createMutation = useCreateTransaction();
-  const [selectedType, setSelectedType] = useState<string>("expense");
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
-    () => readLastUsed().categoryIds?.expense ?? "",
+  const updateMutation = useUpdateTransaction();
+  const [selectedType, setSelectedType] = useState<string>(
+    () => transaction?.type ?? "expense",
   );
-  const [selectedAccountId, setSelectedAccountId] = useState<string>(
-    () => readLastUsed().accountId ?? "",
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(() =>
+    transaction ? (transaction.category_id ?? "") : (readLastUsed().categoryIds?.expense ?? ""),
   );
-  const [date, setDate] = useState(todayWIB);
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(() =>
+    transaction ? (transaction.account_id ?? "") : (readLastUsed().accountId ?? ""),
+  );
+  const [date, setDate] = useState(() => transaction?.date ?? todayWIB());
   // Bumped after "Simpan & tambah lagi" to remount (clear) amount and note
   const [formKey, setFormKey] = useState(0);
 
@@ -106,7 +118,16 @@ export function TransactionFormDialog({
     formData.set("category_id", selectedCategory?.id ?? "");
     formData.set("account_id", selectedAccount?.id ?? "");
 
-    // Success/error toasts and cache invalidation are handled by the mutation hook
+    // Success/error toasts and cache invalidation are handled by the mutation hooks
+    if (transaction) {
+      // Editing an old entry is not a hint for the next one, so "last used" is left alone
+      updateMutation.mutate(
+        { id: transaction.id, formData },
+        { onSuccess: () => onClose() },
+      );
+      return;
+    }
+
     createMutation.mutate(formData, {
       onSuccess: () => {
         const lastUsed = readLastUsed();
@@ -129,13 +150,15 @@ export function TransactionFormDialog({
     });
   }
 
-  const isSaving = createMutation.isPending;
+  const isSaving = createMutation.isPending || updateMutation.isPending;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="fixed inset-0 bg-black/50" onClick={handleClose} />
       <div className="relative z-50 w-full max-w-md rounded-lg bg-background border p-6 shadow-lg max-h-[90vh] overflow-y-auto">
-        <h2 className="text-lg font-semibold mb-4">Tambah Transaksi</h2>
+        <h2 className="text-lg font-semibold mb-4">
+          {isEdit ? "Edit Transaksi" : "Tambah Transaksi"}
+        </h2>
         <form key={formKey} onSubmit={handleSubmit} className="space-y-4">
           {/* Type Selector */}
           <div className="flex gap-2">
@@ -169,6 +192,7 @@ export function TransactionFormDialog({
               thousandSeparator="."
               decimalSeparator=","
               placeholder="50.000"
+              defaultValue={transaction ? Number(transaction.amount) : undefined}
               allowNegative={false}
               required
             />
@@ -249,6 +273,7 @@ export function TransactionFormDialog({
               id="description"
               name="description"
               placeholder="Makan siang, belanja, dll"
+              defaultValue={transaction?.description ?? ""}
             />
           </div>
 
@@ -256,14 +281,16 @@ export function TransactionFormDialog({
             <Button type="button" variant="outline" onClick={handleClose}>
               Batal
             </Button>
-            <Button
-              type="submit"
-              name="add-another"
-              variant="secondary"
-              disabled={isSaving}
-            >
-              Simpan & tambah lagi
-            </Button>
+            {!isEdit && (
+              <Button
+                type="submit"
+                name="add-another"
+                variant="secondary"
+                disabled={isSaving}
+              >
+                Simpan & tambah lagi
+              </Button>
+            )}
             <Button type="submit" disabled={isSaving}>
               {isSaving ? "Menyimpan..." : "Simpan"}
             </Button>
