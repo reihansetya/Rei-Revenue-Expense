@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Account, Category } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/select";
 import { NumericFormat } from "react-number-format";
 import Link from "next/link";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
 import { cn, todayWIB } from "@/lib/utils";
 import {
   useCreateTransaction,
@@ -74,10 +76,10 @@ export function TransactionFormDialog({
   const [date, setDate] = useState(() => transaction?.date ?? todayWIB());
   // Bumped after "Simpan & tambah lagi" to remount (clear) amount and note
   const [formKey, setFormKey] = useState(0);
+  // The dialog focuses the amount first, so the numeric keypad opens right away
+  const amountRef = useRef<HTMLInputElement>(null);
 
   const filteredCategories = categories.filter((c) => c.type === selectedType);
-
-  if (!open) return null;
 
   // Only IDs that still exist are used (a remembered account may have been deleted)
   const selectedCategory = filteredCategories.find(
@@ -154,12 +156,12 @@ export function TransactionFormDialog({
   const isSaving = createMutation.isPending || updateMutation.isPending;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="fixed inset-0 bg-black/50" onClick={handleClose} />
-      <div className="relative z-50 w-full max-w-md rounded-lg bg-background border p-6 shadow-lg max-h-[90vh] overflow-y-auto">
-        <h2 className="text-lg font-semibold mb-4">
+    // Bottom sheet on phones, centered dialog on desktop; Escape / outside tap close it
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
+      <ResponsiveDialogContent initialFocus={amountRef}>
+        <DialogTitle className="text-lg font-semibold">
           {isEdit ? "Edit Transaksi" : "Tambah Transaksi"}
-        </h2>
+        </DialogTitle>
         <form key={formKey} onSubmit={handleSubmit} className="space-y-4">
           {/* Type Selector */}
           <div className="flex gap-2">
@@ -189,6 +191,8 @@ export function TransactionFormDialog({
               name="amount"
               customInput={Input}
               inputMode="numeric"
+              getInputRef={amountRef}
+              // Re-focuses after "Simpan & tambah lagi" remounts the form
               autoFocus
               thousandSeparator="."
               decimalSeparator=","
@@ -307,8 +311,15 @@ export function TransactionFormDialog({
             />
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={handleClose}>
+          {/* Phone: two big buttons at the bottom (close with the X or a tap outside).
+              Desktop: Batal / tambah lagi / Simpan on the right. */}
+          <div className="grid grid-cols-2 gap-2 pt-2 md:flex md:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleClose}
+              className="hidden md:inline-flex"
+            >
               Batal
             </Button>
             {!isEdit && (
@@ -317,16 +328,21 @@ export function TransactionFormDialog({
                 name="add-another"
                 variant="secondary"
                 disabled={isSaving}
+                className="h-11 md:h-9"
               >
                 Simpan & tambah lagi
               </Button>
             )}
-            <Button type="submit" disabled={isSaving}>
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className={cn("h-11 md:h-9", isEdit && "col-span-2")}
+            >
               {isSaving ? "Menyimpan..." : "Simpan"}
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </ResponsiveDialogContent>
+    </Dialog>
   );
 }
