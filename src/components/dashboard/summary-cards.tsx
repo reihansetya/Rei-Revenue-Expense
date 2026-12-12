@@ -41,7 +41,7 @@ export function SummaryCards({
         <CardContent>
           <FormattedCurrency
             amount={totalBalance}
-            className="text-2xl font-bold text-white"
+            className="text-2xl font-bold text-foreground"
           />
           <p className="text-xs text-muted-foreground">Semua akun</p>
         </CardContent>
@@ -56,7 +56,7 @@ export function SummaryCards({
         <CardContent>
           <FormattedCurrency
             amount={walletBalance}
-            className="text-2xl font-bold text-white"
+            className="text-2xl font-bold text-foreground"
           />
           <p className="text-xs text-muted-foreground">Cash + Digital</p>
         </CardContent>
@@ -72,7 +72,7 @@ export function SummaryCards({
           <CardContent className="px-4 pb-4">
             <FormattedCurrency
               amount={cashBalance}
-              className="text-base md:text-xl font-bold text-white truncate"
+              className="text-base md:text-xl font-bold text-foreground truncate"
             />
             <p className="text-xs text-muted-foreground">Uang tunai</p>
           </CardContent>
@@ -86,7 +86,7 @@ export function SummaryCards({
           <CardContent className="px-4 pb-4">
             <FormattedCurrency
               amount={digitalBalance}
-              className="text-base md:text-xl font-bold text-white truncate"
+              className="text-base md:text-xl font-bold text-foreground truncate"
             />
             <p className="text-xs text-muted-foreground">Bank & E-Wallet</p>
           </CardContent>
@@ -102,7 +102,7 @@ export function SummaryCards({
         <CardContent>
           <FormattedCurrency
             amount={investmentBalance}
-            className="text-2xl font-bold text-white"
+            className="text-2xl font-bold text-foreground"
           />
           <p className="text-xs text-muted-foreground">
             Saham, Reksadana, Crypto

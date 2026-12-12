@@ -107,7 +107,7 @@ export function TransfersList({ transfers }: TransfersListProps) {
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="font-medium text-sm text-gray-900 dark:text-white truncate">
+                  <p className="font-medium text-sm text-foreground truncate">
                     {transfer.from_account?.name}
                   </p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -128,7 +128,7 @@ export function TransfersList({ transfers }: TransfersListProps) {
               {/* To Account */}
               <div className="flex items-center gap-2 min-w-0 justify-end">
                 <div className="min-w-0 text-right">
-                  <p className="font-medium text-sm text-gray-900 dark:text-white truncate">
+                  <p className="font-medium text-sm text-foreground truncate">
                     {transfer.to_account?.name}
                   </p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">

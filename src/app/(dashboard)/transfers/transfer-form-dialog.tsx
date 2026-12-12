@@ -226,7 +226,7 @@ export function TransferFormDialog({ accounts }: TransferFormDialogProps) {
           <div className="space-y-2">
             <Label htmlFor="amount">Jumlah</Label>
             <div className="relative flex items-center">
-              <span className="absolute left-3 text-white-500 font-medium whitespace-nowrap">
+              <span className="absolute left-3 text-muted-foreground font-medium whitespace-nowrap">
                 Rp
               </span>
               <NumericFormat

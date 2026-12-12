@@ -11,7 +11,7 @@ export default function OfflinePage() {
         <div className="w-20 h-20 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-6">
           <WifiOff className="w-10 h-10 text-gray-400" />
         </div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+        <h1 className="text-2xl font-bold text-foreground mb-2">
           Tidak Ada Koneksi
         </h1>
         <p className="text-gray-500 dark:text-gray-400 mb-6">
