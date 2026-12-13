@@ -68,7 +68,7 @@ type Kind = "jajan" | "tagihan" | "investasi" | "balancing";
 interface CycleStatsRpc {
   history: { start: string; income: Num; expense: Num }[];
   groups: { cycle_start: string; type: "income" | "expense"; kind: Kind; name: string; total: Num; count: Num }[];
-  wallets?: { cycle_start: string; name: string; total: Num; count: Num }[]; // optional until cycles.sql is re-run
+  wallets?: { cycle_start: string; type?: "income" | "expense"; name: string; total: Num; count: Num }[]; // optional until cycles.sql is re-run
   daily: { date: string; expense: Num; jajan: Num }[];
   active_dates: string[];
   balancing_accounts: { name: string; count: Num; income: Num; expense: Num }[];
@@ -151,14 +151,20 @@ function buildCycleData(start: string, stats: CycleStatsRpc, today: string) {
       }
     : null;
 
-  // ── Breakdowns (expense, Balancing excluded) with change vs previous cycle ──
+  // ── Breakdowns (Balancing excluded) with change vs previous cycle ──
   const isSpend = (g: (typeof cur)[number]) => g.type === "expense" && !isBal(g);
+  const isEarn = (g: (typeof cur)[number]) => g.type === "income" && !isBal(g);
   const categories = compareByName(cur.filter(isSpend), prev.filter(isSpend));
+  const incomeCategories = compareByName(cur.filter(isEarn), prev.filter(isEarn));
   const wallets = stats.wallets ?? [];
-  const walletBreakdown = compareByName(
-    wallets.filter((w) => w.cycle_start === start),
-    wallets.filter((w) => w.cycle_start === prevStart),
-  );
+  const walletsOf = (type: "income" | "expense") => {
+    // rows without a type come from the older cycles.sql, which only returned expenses
+    const rows = wallets.filter((w) => (w.type ?? "expense") === type);
+    return compareByName(
+      rows.filter((w) => w.cycle_start === start),
+      rows.filter((w) => w.cycle_start === prevStart),
+    );
+  };
 
   // ── Daily chart: every day of the cycle ──
   const dailyByDate = new Map(daily.map((d) => [d.date, d]));
@@ -211,7 +217,9 @@ function buildCycleData(start: string, stats: CycleStatsRpc, today: string) {
       selected: h.start === start,
     })),
     categories,
-    wallets: walletBreakdown,
+    wallets: walletsOf("expense"),
+    incomeCategories,
+    incomeWallets: walletsOf("income"),
     daily: dailyChart,
     quality: {
       // Share of all spending (incl. Balancing) that was recorded manually

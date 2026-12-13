@@ -170,8 +170,22 @@ function CycleContent({ data }: { data: CycleData }) {
       <DailyJajanChart data={data.daily} elapsedDays={range.dayIndex} isCurrent={range.isCurrent} />
 
       <div className="grid gap-4 md:grid-cols-2">
-        <BreakdownList title="Pengeluaran per Kategori" data={data.categories} totalExpense={totals.expense} />
-        <BreakdownList title="Pengeluaran per Dompet" data={data.wallets} totalExpense={totals.expense} />
+        <BreakdownList
+          groupLabel="Kategori"
+          cycleStart={range.start}
+          expense={data.categories}
+          income={data.incomeCategories}
+          totalExpense={totals.expense}
+          totalIncome={totals.income}
+        />
+        <BreakdownList
+          groupLabel="Dompet"
+          cycleStart={range.start}
+          expense={data.wallets}
+          income={data.incomeWallets}
+          totalExpense={totals.expense}
+          totalIncome={totals.income}
+        />
       </div>
 
       <HistoryChart data={data.history} />

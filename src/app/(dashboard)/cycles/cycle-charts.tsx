@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Settings2 } from "lucide-react";
 import {
   Bar,
@@ -10,13 +10,18 @@ import {
   ComposedChart,
   Legend,
   Line,
+  Pie,
+  PieChart,
   ResponsiveContainer,
+  Sector,
+  type PieSectorShapeProps,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
@@ -112,60 +117,160 @@ export function HistoryChart({ data }: { data: CycleData["history"] }) {
   );
 }
 
+const MAX_SLICES = 6; // one per --series-N colour; everything after shares --series-other
+const OTHER_COLOR = "var(--series-other)";
+const sliceColor = (index: number) => (index < MAX_SLICES ? `var(--series-${index + 1})` : OTHER_COLOR);
+
+type Breakdown = CycleData["categories"];
+type Mode = "expense" | "income";
+
 export function BreakdownList({
-  title,
-  data,
+  groupLabel,
+  cycleStart,
+  expense,
+  income,
   totalExpense,
+  totalIncome,
 }: {
-  title: string;
-  data: CycleData["categories"];
+  groupLabel: string;
+  cycleStart: string;
+  expense: Breakdown;
+  income: Breakdown;
   totalExpense: number;
+  totalIncome: number;
 }) {
+  const [mode, setMode] = useState<Mode>("expense");
+  const isIncome = mode === "income";
+  const data = isIncome ? income : expense;
+  const total = isIncome ? totalIncome : totalExpense;
+  const noun = isIncome ? "pemasukan" : "pengeluaran";
   const max = Math.max(...data.map((c) => c.total), 1);
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
+        <CardTitle className="text-base">
+          {isIncome ? "Pemasukan" : "Pengeluaran"} per {groupLabel}
+        </CardTitle>
         <p className="text-xs text-muted-foreground">Perubahan dibanding siklus sebelumnya</p>
+        <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="mt-2">
+          <TabsList className="w-full">
+            <TabsTrigger value="expense">Pengeluaran</TabsTrigger>
+            <TabsTrigger value="income">Pemasukan</TabsTrigger>
+          </TabsList>
+        </Tabs>
       </CardHeader>
       <CardContent className="grid gap-4">
         {data.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Belum ada pengeluaran di siklus ini</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">Belum ada {noun} di siklus ini</p>
         ) : (
-          data.map((c) => (
-            <div key={c.name} className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <span className="min-w-0 truncate font-medium">{c.name}</span>
-                <div className="flex shrink-0 items-center gap-2">
-                  <FormattedCurrency amount={c.total} className="text-muted-foreground" />
-                  <ChangeBadge pct={c.changePct} />
+          <>
+            {/* the key drops the selected slice when the cycle or the mode changes */}
+            <BreakdownDonut key={`${cycleStart}-${mode}`} data={data} total={total} label={`Total ${noun}`} />
+            {data.map((c, i) => (
+              <div key={c.name} className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="flex min-w-0 items-center gap-2 font-medium">
+                    <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: sliceColor(i) }} />
+                    <span className="truncate">{c.name}</span>
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <FormattedCurrency amount={c.total} className="text-muted-foreground" />
+                    <ChangeBadge pct={c.changePct} goodWhen={isIncome ? "up" : "down"} />
+                  </div>
                 </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${(c.total / max) * 100}%` }} />
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {total > 0 ? `${((c.total / total) * 100).toFixed(0)}% dari ${noun}` : ""}
+                </p>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-                <div className="h-full rounded-full bg-primary" style={{ width: `${(c.total / max) * 100}%` }} />
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                {totalExpense > 0 ? `${((c.total / totalExpense) * 100).toFixed(0)}% dari pengeluaran` : ""}
-              </p>
-            </div>
-          ))
+            ))}
+          </>
         )}
       </CardContent>
     </Card>
   );
 }
 
-export function ChangeBadge({ pct }: { pct: number | null }) {
+// Donut with the total in the middle; tapping a slice shows that slice there instead
+function BreakdownDonut({ data, total, label }: { data: Breakdown; total: number; label: string }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+
+  const rest = data.slice(MAX_SLICES);
+  const slices = data.slice(0, MAX_SLICES).map((c, i) => ({ name: c.name, value: c.total, fill: sliceColor(i) }));
+  if (rest.length > 0) {
+    slices.push({
+      name: `Lain-lain (${rest.length})`,
+      value: rest.reduce((sum, c) => sum + c.total, 0),
+      fill: OTHER_COLOR,
+    });
+  }
+  // may point past the end after a refetch returns fewer slices
+  const active = selected === null ? undefined : slices[selected];
+
+  // A tap anywhere but on a slice goes back to the total
+  useEffect(() => {
+    if (selected === null) return;
+    const reset = (e: PointerEvent) => {
+      const target = e.target as Element;
+      if (chartRef.current?.contains(target) && target.closest(".recharts-sector")) return;
+      setSelected(null);
+    };
+    document.addEventListener("pointerdown", reset);
+    return () => document.removeEventListener("pointerdown", reset);
+  }, [selected]);
+
+  return (
+    <div ref={chartRef} className="relative h-52.5">
+      <ResponsiveContainer width="100%" height="100%">
+        <PieChart>
+          <Pie
+            data={slices}
+            dataKey="value"
+            nameKey="name"
+            innerRadius={72}
+            outerRadius={100}
+            startAngle={90}
+            endAngle={-270}
+            stroke="var(--card)"
+            strokeWidth={2}
+            isAnimationActive={false}
+            onClick={(_, index) => setSelected((s) => (s === index ? null : index))}
+            shape={(props: PieSectorShapeProps) => (
+              <Sector
+                {...props}
+                className="cursor-pointer outline-none"
+                fillOpacity={!active || selected === props.index ? 1 : 0.3}
+              />
+            )}
+          />
+        </PieChart>
+      </ResponsiveContainer>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="max-w-32 truncate text-[11px] text-muted-foreground">{active?.name ?? label}</span>
+        <FormattedCurrency amount={active?.value ?? total} className="text-base font-semibold" />
+        {active && total > 0 && (
+          <span className="text-[11px] text-muted-foreground">{((active.value / total) * 100).toFixed(0)}%</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ChangeBadge({ pct, goodWhen = "down" }: { pct: number | null; goodWhen?: "up" | "down" }) {
   if (pct === null) {
     return <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">baru</span>;
   }
   const up = pct > 0;
+  const good = up === (goodWhen === "up");
   return (
     <span
       className={cn(
         "rounded px-1.5 py-0.5 text-[11px] tabular-nums",
-        up ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+        good ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 text-red-600 dark:text-red-400",
       )}
     >
       {up ? "▲" : "▼"} {Math.abs(pct).toFixed(0)}%
