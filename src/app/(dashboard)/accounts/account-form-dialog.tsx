@@ -169,6 +169,26 @@ export function AccountFormDialog({
             </div>
           )}
 
+          <label
+            htmlFor="is_allocated"
+            className="flex items-start gap-3 rounded-md border p-3 cursor-pointer"
+          >
+            <input
+              id="is_allocated"
+              name="is_allocated"
+              type="checkbox"
+              defaultChecked={defaultValues?.is_allocated ?? false}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+            />
+            <span className="space-y-0.5">
+              <span className="block text-sm font-medium">Dana Teralokasi</span>
+              <span className="block text-xs text-muted-foreground">
+                Saldo tidak dihitung di total. Cocok untuk uang yang sudah punya
+                tujuan, mis. kontrakan.
+              </span>
+            </span>
+          </label>
+
           <div className="space-y-2">
             <Label>Warna</Label>
             <div className="flex gap-2 flex-wrap">

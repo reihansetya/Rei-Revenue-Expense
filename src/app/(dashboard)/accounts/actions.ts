@@ -55,6 +55,7 @@ export async function createAccount(formData: FormData) {
     balance,
     icon,
     color,
+    is_allocated: formData.get("is_allocated") === "on",
     ...readGoldFields(formData, type),
   });
 
@@ -77,10 +78,11 @@ export async function updateAccount(id: string, formData: FormData) {
   const type = formData.get("type") as string;
   const icon = formData.get("icon") as string || "wallet";
   const color = formData.get("color") as string || "#3B82F6";
+  const is_allocated = formData.get("is_allocated") === "on";
 
   const { error } = await supabase
     .from("accounts")
-    .update({ name, type, icon, color, ...readGoldFields(formData, type) })
+    .update({ name, type, icon, color, is_allocated, ...readGoldFields(formData, type) })
     .eq("id", id)
     .eq("user_id", user.id);
 

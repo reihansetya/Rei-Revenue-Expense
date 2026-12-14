@@ -7,11 +7,11 @@ import { FormattedCurrency } from "@/components/ui/formatted-currency";
 import { Skeleton } from "@/components/ui/skeleton";
 import { unpaidUntil } from "@/lib/bills";
 import { addDays, daysBetween, formatDateId, getCycleRange } from "@/lib/cycle";
-import { cn, todayWIB } from "@/lib/utils";
+import { cn, splitAccounts, sumBalance, todayWIB } from "@/lib/utils";
 import { useAccounts } from "@/queries/accounts";
 import { useBills } from "@/queries/bills";
 
-// What can still be spent per day until payday: wallet money (investments excluded)
+// What can still be spent per day until payday: wallet money (investments and Dana Teralokasi excluded)
 // minus bills that fall due before payday. Independent of the dashboard's selected month.
 export function SafeToSpend() {
   const { data: accounts, isLoading: accountsLoading } = useAccounts();
@@ -25,9 +25,7 @@ export function SafeToSpend() {
   const payday = addDays(end, 1);
   const days = daysBetween(today, payday); // today counts, payday itself does not
 
-  const wallet = accounts
-    .filter((a) => a.type !== "investment")
-    .reduce((sum, a) => sum + Number(a.balance), 0);
+  const wallet = sumBalance(splitAccounts(accounts).wallet);
   const dueBills = bills
     .map((bill) => unpaidUntil(bill, end))
     .filter((amount) => amount > 0);

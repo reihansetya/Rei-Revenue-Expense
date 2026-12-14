@@ -1,7 +1,7 @@
 import { Context, Markup } from "telegraf";
 import { createClient } from "@supabase/supabase-js";
 import { parseAmount, formatRupiah } from "./utils";
-import { getTransferType, todayWIB } from "../utils";
+import { getTransferType, splitAccounts, sumBalance, todayWIB } from "../utils";
 import { getBudgetAlert, getBudgetStatus } from "../budget-alert";
 import { buildBillMessage, formatDueDate, payBill } from "../bills";
 import {
@@ -1416,10 +1416,12 @@ export async function handleBalance(ctx: Context) {
     return;
   }
 
-  const walletAccounts = accounts.filter((a: any) => a.type !== "investment");
-  const investmentAccounts = accounts.filter(
-    (a: any) => a.type === "investment",
-  );
+  // Allocated accounts (Dana Teralokasi) get their own section, outside the grand total
+  const {
+    wallet: walletAccounts,
+    investment: investmentAccounts,
+    allocated: allocatedAccounts,
+  } = splitAccounts(accounts);
 
   const typeEmoji: Record<string, string> = {
     bank: "🏦",
@@ -1462,6 +1464,16 @@ export async function handleBalance(ctx: Context) {
   }
 
   message += `═══════════════════\n📊 Total Keseluruhan: *${formatRupiah(walletTotal + investmentTotal)}*`;
+
+  if (allocatedAccounts.length > 0) {
+    const allocatedLines = allocatedAccounts
+      .map(
+        (a) =>
+          `${typeEmoji[a.type] || "💰"} ${a.name}: *${formatRupiah(Number(a.balance))}*`,
+      )
+      .join("\n");
+    message += `\n\n🔒 *Dana Teralokasi* _(tidak dihitung di total)_\n${allocatedLines}\n└─ Total Teralokasi: *${formatRupiah(sumBalance(allocatedAccounts))}*`;
+  }
 
   await ctx.reply(message, { parse_mode: "Markdown" });
 }

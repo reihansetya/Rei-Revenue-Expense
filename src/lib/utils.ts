@@ -19,3 +19,21 @@ export function getTransferType(fromType?: string, toType?: string): TransferTyp
   if (fromType === "investment" && toType !== "investment") return "divestment"
   return "regular"
 }
+
+// Shared by web and Telegram bot: allocated accounts ("Dana Teralokasi", e.g. rent parked
+// until a deposit's tenor ends) stay out of every total, wallet and investment summary
+export function splitAccounts<T extends { type: string; is_allocated?: boolean | null }>(
+  accounts: T[],
+) {
+  const active = accounts.filter((a) => !a.is_allocated)
+  return {
+    active,
+    wallet: active.filter((a) => a.type !== "investment"),
+    investment: active.filter((a) => a.type === "investment"),
+    allocated: accounts.filter((a) => a.is_allocated),
+  }
+}
+
+export function sumBalance(accounts: { balance: number | string }[]): number {
+  return accounts.reduce((sum, a) => sum + Number(a.balance), 0)
+}

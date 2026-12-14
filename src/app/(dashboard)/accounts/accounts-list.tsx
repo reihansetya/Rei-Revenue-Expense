@@ -14,7 +14,9 @@ import {
   Banknote,
   TrendingUp,
   RefreshCw,
+  Lock,
 } from "lucide-react";
+import { splitAccounts, sumBalance } from "@/lib/utils";
 import { AccountFormDialog } from "./account-form-dialog";
 import { UpdateBalanceDialog } from "./update-balance-dialog";
 import { UpdateWalletBalanceDialog } from "./update-wallet-balance-dialog";
@@ -50,7 +52,7 @@ const accountTypeLabels: Record<string, string> = {
   investment: "Investasi",
 };
 
-type FilterType = "all" | "wallet" | "investment";
+type FilterType = "all" | "wallet" | "investment" | "allocated";
 
 export function AccountsList({
   initialAccounts,
@@ -78,41 +80,35 @@ export function AccountsList({
   const sortedAccounts = [...accounts].sort(
     (a, b) => Number(b.balance) - Number(a.balance),
   );
-  const totalBalance = sortedAccounts.reduce(
-    (sum, acc) => sum + Number(acc.balance),
-    0,
-  );
-  const walletAccounts = sortedAccounts.filter((a) => a.type !== "investment");
-  const investmentAccounts = sortedAccounts.filter(
-    (a) => a.type === "investment",
-  );
-  const cashAccounts = sortedAccounts.filter((a) => a.type === "cash");
-  const digitalAccounts = sortedAccounts.filter(
+  // Allocated accounts (Dana Teralokasi) are listed but left out of every total
+  const {
+    active: activeAccounts,
+    wallet: walletAccounts,
+    investment: investmentAccounts,
+    allocated: allocatedAccounts,
+  } = splitAccounts(sortedAccounts);
+  const cashAccounts = walletAccounts.filter((a) => a.type === "cash");
+  const digitalAccounts = walletAccounts.filter(
     (a) => a.type === "bank" || a.type === "ewallet",
   );
-  const walletBalance = walletAccounts.reduce(
-    (sum, a) => sum + Number(a.balance),
-    0,
-  );
-  const cashBalance = cashAccounts.reduce(
-    (sum, a) => sum + Number(a.balance),
-    0,
-  );
-  const digitalBalance = digitalAccounts.reduce(
-    (sum, a) => sum + Number(a.balance),
-    0,
-  );
-  const investmentBalance = investmentAccounts.reduce(
-    (sum, a) => sum + Number(a.balance),
-    0,
-  );
+  const totalBalance = sumBalance(activeAccounts);
+  const walletBalance = sumBalance(walletAccounts);
+  const cashBalance = sumBalance(cashAccounts);
+  const digitalBalance = sumBalance(digitalAccounts);
+  const investmentBalance = sumBalance(investmentAccounts);
+  const allocatedBalance = sumBalance(allocatedAccounts);
+  const hasAllocated = allocatedAccounts.length > 0;
 
+  // The "Teralokasi" tab disappears once nothing is flagged; fall back to "Semua"
+  const activeFilter = filter === "allocated" && !hasAllocated ? "all" : filter;
   const displayedAccounts =
-    filter === "wallet"
+    activeFilter === "wallet"
       ? walletAccounts
-      : filter === "investment"
+      : activeFilter === "investment"
         ? investmentAccounts
-        : sortedAccounts;
+        : activeFilter === "allocated"
+          ? allocatedAccounts
+          : sortedAccounts;
 
   async function handleCreate(formData: FormData) {
     const rawBalance = formData.get("balance") as string;
@@ -210,6 +206,9 @@ export function AccountsList({
     { key: "all", label: "Semua" },
     { key: "wallet", label: "Dompet" },
     { key: "investment", label: "Investasi" },
+    ...(hasAllocated
+      ? [{ key: "allocated" as const, label: "Teralokasi" }]
+      : []),
   ];
 
   return (
@@ -227,7 +226,9 @@ export function AccountsList({
               amount={totalBalance}
               className="text-2xl font-bold text-foreground"
             />
-            <p className="text-xs text-muted-foreground">Semua akun</p>
+            <p className="text-xs text-muted-foreground">
+              {hasAllocated ? "Tanpa dana teralokasi" : "Semua akun"}
+            </p>
           </CardContent>
         </Card>
         {/* Dompet — full width mobile, 1 col desktop */}
@@ -292,6 +293,24 @@ export function AccountsList({
             </p>
           </CardContent>
         </Card>
+        {/* Dana Teralokasi — only when an account is flagged; outside every total above */}
+        {hasAllocated && (
+          <Card className="col-span-2 md:col-span-1">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Dana Teralokasi</CardTitle>
+              <Lock className="h-4 w-4 text-amber-400" />
+            </CardHeader>
+            <CardContent>
+              <FormattedCurrency
+                amount={allocatedBalance}
+                className="text-2xl font-bold text-foreground"
+              />
+              <p className="text-xs text-muted-foreground">
+                {allocatedAccounts.length} akun · tidak dihitung di total
+              </p>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Header + Filter + Add Button */}
@@ -302,7 +321,7 @@ export function AccountsList({
               key={tab.key}
               onClick={() => setFilter(tab.key)}
               className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${
-                filter === tab.key
+                activeFilter === tab.key
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               }`}
@@ -347,11 +366,11 @@ export function AccountsList({
                 </StackedCardIcon>
               }
               title={account.name}
-              subtitle={
+              subtitle={`${
                 account.gold_brand
                   ? `Emas ${account.gold_brand} · ${Number(account.gold_grams)} gram`
                   : accountTypeLabels[account.type]
-              }
+              }${account.is_allocated ? " · Teralokasi" : ""}`}
               amount={<FormattedCurrency amount={Number(account.balance)} />}
             >
               <div className="flex items-center gap-2">

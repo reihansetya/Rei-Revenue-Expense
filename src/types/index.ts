@@ -23,6 +23,8 @@ export interface Account {
   icon: string;
   color: string;
   is_default: boolean;
+  // "Dana Teralokasi": money with a set purpose, left out of every total
+  is_allocated: boolean;
   // Gold accounts only (investment with gold_brand set); balance = gold_grams x buyback
   gold_brand: GoldBrand | null;
   gold_grams: number;

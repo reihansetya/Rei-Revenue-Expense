@@ -31,7 +31,7 @@ export async function getDashboardData(month?: string) {
   // All queries are independent, so they run as one parallel wave instead of 12 sequential round trips.
   // Trend stays one query per month so each stays well under PostgREST's 1000-row cap.
   const [accountsRes, monthRes, recentRes, trendResList, budgetCategoriesRes] = await Promise.all([
-    supabase.from("accounts").select("balance, type").eq("user_id", user.id),
+    supabase.from("accounts").select("balance, type, is_allocated").eq("user_id", user.id),
     supabase
       .from("transactions")
       .select("date, type, amount, category_id, categories(name, icon, color, budget)")
@@ -65,8 +65,8 @@ export async function getDashboardData(month?: string) {
       .order("name"),
   ]);
 
-  // 1. Balances
-  const accounts = accountsRes.data || [];
+  // 1. Balances — allocated accounts (Dana Teralokasi) stay out of every total
+  const accounts = (accountsRes.data || []).filter((a) => !a.is_allocated);
   const sumBalance = (filter: (type: string) => boolean) =>
     accounts.filter((a) => filter(a.type)).reduce((sum, acc) => sum + Number(acc.balance), 0);
 
