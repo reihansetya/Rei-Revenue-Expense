@@ -4,6 +4,14 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Wide AND tall enough to keep a page's summary pinned while its list scrolls (Dompet page).
+   Short laptop screens (e.g. 1366x768) fall back to normal scrolling so the list keeps room. */
+@custom-variant pinned {
+  @media (width >= 80rem) and (height >= 45rem) {
+    @slot;
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

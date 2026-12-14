@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { Account } from "@/types";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   Plus,
+  ChevronRight,
   Pencil,
   Trash2,
   Wallet,
@@ -16,7 +16,7 @@ import {
   RefreshCw,
   Lock,
 } from "lucide-react";
-import { splitAccounts, sumBalance } from "@/lib/utils";
+import { cn, splitAccounts, sumBalance } from "@/lib/utils";
 import { AccountFormDialog } from "./account-form-dialog";
 import { UpdateBalanceDialog } from "./update-balance-dialog";
 import { UpdateWalletBalanceDialog } from "./update-wallet-balance-dialog";
@@ -53,6 +53,126 @@ const accountTypeLabels: Record<string, string> = {
 };
 
 type FilterType = "all" | "wallet" | "investment" | "allocated";
+
+// Summary card that doubles as a shortcut to its filter tab: tinted icon, name, amount,
+// a note (account count) and optional extra content (e.g. a breakdown) underneath.
+// Phones: icon on the left of label/amount/note, chevron on the right.
+// lg (narrow tiles in one row): icon, label and chevron share the top line, then the amount
+// and note below, which keeps the tiles short and their labels level with "Total Saldo".
+// Only spans inside, since it renders as a <button>.
+function SummaryTile({
+  className,
+  icon,
+  iconClassName,
+  label,
+  amount,
+  note,
+  active,
+  onSelect,
+  children,
+}: {
+  className?: string;
+  icon: React.ReactNode;
+  iconClassName: string;
+  label: string;
+  amount: number;
+  note?: React.ReactNode;
+  // Its filter tab is the one showing
+  active: boolean;
+  onSelect: () => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={active}
+      className={cn(
+        "flex min-h-20 min-w-0 flex-col gap-3 rounded-xl border bg-card px-3 py-3 text-left shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:p-4",
+        active && "border-foreground/30 bg-muted/40",
+        className,
+      )}
+    >
+      <span className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5">
+        <span
+          aria-hidden
+          className={cn(
+            "row-span-3 flex h-9 w-9 items-center justify-center rounded-lg ring-1 ring-inset lg:row-span-1 lg:h-8 lg:w-8 lg:[&>svg]:h-4 lg:[&>svg]:w-4",
+            iconClassName,
+          )}
+        >
+          {icon}
+        </span>
+        <span className="col-start-2 row-start-1 text-xs leading-snug text-muted-foreground lg:truncate">
+          {label}
+        </span>
+        <ChevronRight
+          aria-hidden
+          className="col-start-3 row-span-3 row-start-1 h-4 w-4 text-muted-foreground lg:row-span-1"
+        />
+        <FormattedCurrency
+          amount={amount}
+          className="col-start-2 row-start-2 block truncate text-[15px] font-bold text-foreground sm:text-base lg:col-span-3 lg:col-start-1 lg:mt-2.5 lg:text-lg"
+        />
+        {note && (
+          <span className="col-start-2 row-start-3 text-xs leading-snug text-muted-foreground lg:col-span-3 lg:col-start-1">
+            {note}
+          </span>
+        )}
+      </span>
+      {children}
+    </button>
+  );
+}
+
+// Tunai vs Bank & E-Wallet inside the Dompet tile: a thin split bar (same idea as the
+// Total Saldo bar) and one row per part with the full amount, so the parts add up visibly.
+// From lg the tile is one of a row of narrow ones: just the two rows, no bar or percentages.
+function WalletBreakdown({ cash, digital }: { cash: number; digital: number }) {
+  const total = cash + digital;
+  const cashPct =
+    total > 0 ? Math.min(100, Math.max(0, Math.round((cash / total) * 100))) : 0;
+  const digitalPct = total > 0 ? 100 - cashPct : 0;
+  const rows = [
+    { label: "Tunai", amount: cash, pct: cashPct, dot: "bg-teal-300 dark:bg-teal-200" },
+    { label: "Bank & E-Wallet", amount: digital, pct: digitalPct, dot: "bg-teal-600 dark:bg-teal-500" },
+  ];
+
+  return (
+    <span className="block w-full space-y-2">
+      <span
+        role="img"
+        aria-label={`Tunai ${cashPct}%, Bank & E-Wallet ${digitalPct}%`}
+        className="flex h-1.5 gap-0.5 lg:hidden"
+      >
+        {total > 0 ? (
+          rows.map(
+            (row) =>
+              row.pct > 0 && (
+                <span
+                  key={row.label}
+                  className={cn("rounded-full", row.dot)}
+                  style={{ width: `${row.pct}%` }}
+                />
+              ),
+          )
+        ) : (
+          <span className="w-full rounded-full bg-muted" />
+        )}
+      </span>
+      {rows.map((row) => (
+        <span key={row.label} className="flex items-center gap-2 text-xs">
+          <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", row.dot)} />
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">{row.label}</span>
+          <FormattedCurrency amount={row.amount} className="font-medium text-foreground" />
+          <span className="w-9 shrink-0 text-right tabular-nums text-muted-foreground lg:hidden">
+            {row.pct}%
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 export function AccountsList({
   initialAccounts,
@@ -202,231 +322,292 @@ export function AccountsList({
     });
   }
 
-  const filterTabs: { key: FilterType; label: string }[] = [
-    { key: "all", label: "Semua" },
-    { key: "wallet", label: "Dompet" },
-    { key: "investment", label: "Investasi" },
+  const filterTabs: { key: FilterType; label: string; count: number }[] = [
+    { key: "all", label: "Semua", count: sortedAccounts.length },
+    { key: "wallet", label: "Dompet", count: walletAccounts.length },
+    { key: "investment", label: "Investasi", count: investmentAccounts.length },
     ...(hasAllocated
-      ? [{ key: "allocated" as const, label: "Teralokasi" }]
+      ? [{ key: "allocated" as const, label: "Teralokasi", count: allocatedAccounts.length }]
       : []),
   ];
 
+  // One stacked account card; tap it to open its actions. Rendered once in the phone list
+  // and once in the two desktop columns, so idPrefix keeps each copy’s panel id unique.
+  const renderCard = (account: Account, index: number, idPrefix: string) => {
+    const isExpanded = expandedId === account.id;
+    // Gold balances come from the daily price sync, so they have no balance update
+    const canUpdateInvestment = account.type === "investment" && !account.gold_brand;
+
+    return (
+      <StackedCard
+        key={account.id}
+        id={`${idPrefix}-${account.id}`}
+        index={index}
+        color={account.color || "#3B82F6"}
+        expanded={isExpanded}
+        onToggle={() => setExpandedId(isExpanded ? null : account.id)}
+        leading={
+          <StackedCardIcon>
+            <AccountLogo
+              name={account.name}
+              type={account.type}
+              className="h-full w-full"
+              fallback={
+                <span style={{ color: account.color }}>
+                  {accountTypeIcons[account.type] || <Wallet className="h-5 w-5" />}
+                </span>
+              }
+            />
+          </StackedCardIcon>
+        }
+        title={account.name}
+        subtitle={`${
+          account.gold_brand
+            ? `Emas ${account.gold_brand} · ${Number(account.gold_grams)} gram`
+            : accountTypeLabels[account.type]
+        }${account.is_allocated ? " · Teralokasi" : ""}`}
+        amount={<FormattedCurrency amount={Number(account.balance)} />}
+      >
+        <div className="flex items-center gap-2">
+          {account.type !== "investment" && (
+            <Button
+              onClick={() => setUpdateWalletBalanceAccount(account)}
+              className={stackedActionClass(false, true)}
+            >
+              <RefreshCw className="mr-1.5 h-4 w-4" />
+              Koreksi saldo
+            </Button>
+          )}
+          {canUpdateInvestment && (
+            <Button
+              onClick={() => setUpdateBalanceAccount(account)}
+              className={stackedActionClass(false, true)}
+            >
+              <RefreshCw className="mr-1.5 h-4 w-4" />
+              Perbarui saldo
+            </Button>
+          )}
+          {/* Gold: no balance action here, so the edit/delete buttons fill the row */}
+          {account.gold_brand && <div className="flex-1" />}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setEditingAccount(account)}
+            aria-label={`Ubah ${account.name}`}
+            title="Ubah"
+            className={stackedActionClass(false)}
+          >
+            <Pencil className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => handleDelete(account.id ?? "")}
+            disabled={deleteMutation.isPending}
+            aria-label={`Hapus ${account.name}`}
+            title="Hapus"
+            className={stackedActionClass(false)}
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      </StackedCard>
+    );
+  };
+
+  // Desktop: two stacks side by side, dealt left/right so the biggest balances sit on top
+  const accountColumns = [
+    displayedAccounts.filter((_, i) => i % 2 === 0),
+    displayedAccounts.filter((_, i) => i % 2 === 1),
+  ];
+
+  // Summary tiles jump to their tab; tapping the tile of the tab already showing goes back to "Semua"
+  function toggleFilter(key: Exclude<FilterType, "all">) {
+    setFilter(activeFilter === key ? "all" : key);
+  }
+
+  // Share of the (non-allocated) total held in Dompet vs Investasi, for the bar in the hero
+  const walletPct =
+    totalBalance > 0
+      ? Math.min(100, Math.max(0, Math.round((walletBalance / totalBalance) * 100)))
+      : 0;
+  const investmentPct = totalBalance > 0 ? 100 - walletPct : 0;
+
   return (
     <>
-      {/* Balance Summary */}
-      <div className="grid gap-4 grid-cols-2 md:grid-cols-3">
-        {/* Total Saldo — full width mobile, 1 col desktop */}
-        <Card className="col-span-2 md:col-span-1">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Saldo</CardTitle>
-            <Wallet className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <FormattedCurrency
-              amount={totalBalance}
-              className="text-2xl font-bold text-foreground"
-            />
-            <p className="text-xs text-muted-foreground">
-              {hasAllocated ? "Tanpa dana teralokasi" : "Semua akun"}
-            </p>
-          </CardContent>
-        </Card>
-        {/* Dompet — full width mobile, 1 col desktop */}
-        <Card className="col-span-2 md:col-span-1">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Dompet</CardTitle>
-            <Wallet className="h-4 w-4 text-cyan-400" />
-          </CardHeader>
-          <CardContent>
-            <FormattedCurrency
-              amount={walletBalance}
-              className="text-2xl font-bold text-foreground"
-            />
-            <p className="text-xs text-muted-foreground">Cash + Digital</p>
-          </CardContent>
-        </Card>
-        {/* Dompet Cash — selalu setengah (col-span-1) */}
-        <Card className="col-span-1">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 px-4 pt-4">
-            <CardTitle className="text-xs font-medium">Dompet Cash</CardTitle>
-            <Banknote className="h-4 w-4 text-green-400 shrink-0" />
-          </CardHeader>
-          <CardContent className="px-4 pb-4">
-            <FormattedCurrency
-              amount={cashBalance}
-              className="text-base md:text-xl font-bold text-foreground truncate"
-            />
-            <p className="text-xs text-muted-foreground">
-              {cashAccounts.length} akun tunai
-            </p>
-          </CardContent>
-        </Card>
-        {/* Dompet Digital — selalu setengah (col-span-1) */}
-        <Card className="col-span-1">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 px-4 pt-4">
-            <CardTitle className="text-xs font-medium">Dompet Digital</CardTitle>
-            <Smartphone className="h-4 w-4 text-blue-400 shrink-0" />
-          </CardHeader>
-          <CardContent className="px-4 pb-4">
-            <FormattedCurrency
-              amount={digitalBalance}
-              className="text-base md:text-xl font-bold text-foreground truncate"
-            />
-            <p className="text-xs text-muted-foreground">
-              {digitalAccounts.length} Bank & E-Wallet
-            </p>
-          </CardContent>
-        </Card>
-        {/* Investasi — full width mobile, 1 col desktop */}
-        <Card className="col-span-2 md:col-span-1">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Investasi</CardTitle>
-            <TrendingUp className="h-4 w-4 text-purple-400" />
-          </CardHeader>
-          <CardContent>
-            <FormattedCurrency
-              amount={investmentBalance}
-              className="text-2xl font-bold text-foreground"
-            />
-            <p className="text-xs text-muted-foreground">
-              {investmentAccounts.length} akun investasi
-            </p>
-          </CardContent>
-        </Card>
-        {/* Dana Teralokasi — only when an account is flagged; outside every total above */}
-        {hasAllocated && (
-          <Card className="col-span-2 md:col-span-1">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Dana Teralokasi</CardTitle>
-              <Lock className="h-4 w-4 text-amber-400" />
-            </CardHeader>
-            <CardContent>
-              <FormattedCurrency
-                amount={allocatedBalance}
-                className="text-2xl font-bold text-foreground"
-              />
-              <p className="text-xs text-muted-foreground">
-                {allocatedAccounts.length} akun · tidak dihitung di total
+      <div className="flex flex-col gap-6 md:max-w-2xl lg:max-w-6xl">
+        {/* Title, summary and tabs. On wide + tall screens ("pinned", see globals.css) this block
+            sticks to the top and only the stacked cards below scroll. Its background repeats the
+            layout's (bg-muted/40 over bg-background) so cards passing underneath are hidden. */}
+        <div className="flex flex-col gap-6 pinned:sticky pinned:top-0 pinned:z-20 pinned:-mt-4 pinned:bg-background pinned:bg-linear-to-b pinned:from-muted/40 pinned:to-muted/40 pinned:pt-4 pinned:pb-3">
+          {/* Title row; lives here because the add dialog's state does */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold tracking-tight">Kelola Dompet</h1>
+              <p className="text-muted-foreground mt-1">
+                Status & Alokasi Keuangan Anda
               </p>
-            </CardContent>
-          </Card>
-        )}
-      </div>
+            </div>
+            <Button onClick={() => setDialogOpen(true)} size="sm" className="mt-1 shrink-0">
+              <Plus className="h-4 w-4 mr-1" />
+              Tambah Dompet
+            </Button>
+          </div>
 
-      {/* Header + Filter + Add Button */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex gap-1 rounded-lg bg-muted p-1">
-          {filterTabs.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setFilter(tab.key)}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${
-                activeFilter === tab.key
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+          <div className="flex flex-col gap-3">
+            {/* Phones: hero, Dompet full width, then Dana Teralokasi beside Investasi (Investasi
+                spans the row alone when nothing is allocated). lg: hero on its own row, the tiles
+                in one row below. xl: hero and tiles in a single row. Dana Teralokasi stays out of
+                every total and only shows when something is flagged. */}
+            <div
+              className={cn(
+                "grid gap-3",
+                hasAllocated
+                  ? "grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]"
+                  : "grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))]",
+              )}
             >
-              {tab.label}
-            </button>
+              {/* Total Saldo hero */}
+              <section
+                className={cn(
+                  "flex flex-col rounded-2xl border border-teal-500/25 bg-linear-to-br from-teal-500/10 via-card to-violet-500/15 p-5 shadow-sm dark:border-teal-400/20 dark:from-teal-500/15 dark:to-violet-600/25",
+                  hasAllocated ? "col-span-2 lg:col-span-3 xl:col-span-1" : "col-span-2 xl:col-span-1",
+                )}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="text-sm font-medium text-foreground/90">Total Saldo</h2>
+                  {hasAllocated && (
+                    <span className="shrink-0 rounded-full border border-border bg-background/60 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                      Tanpa dana teralokasi
+                    </span>
+                  )}
+                </div>
+                <FormattedCurrency
+                  amount={totalBalance}
+                  className="mt-1 block text-3xl font-bold tracking-tight text-teal-600 dark:text-teal-300"
+                />
+
+                <div
+                  role="img"
+                  aria-label={`Dompet ${walletPct}%, Investasi ${investmentPct}%`}
+                  className="mt-4 flex h-2 gap-1"
+                >
+                  {totalBalance > 0 ? (
+                    <>
+                      {walletPct > 0 && (
+                        <span
+                          className="rounded-full bg-teal-500 dark:bg-teal-400"
+                          style={{ width: `${walletPct}%` }}
+                        />
+                      )}
+                      {investmentPct > 0 && (
+                        <span
+                          className="rounded-full bg-violet-500"
+                          style={{ width: `${investmentPct}%` }}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <span className="w-full rounded-full bg-muted" />
+                  )}
+                </div>
+                <div aria-hidden className="mt-2 flex justify-between text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-teal-500 dark:bg-teal-400" />
+                    Dompet ({walletPct}%)
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-violet-500" />
+                    Investasi ({investmentPct}%)
+                  </span>
+                </div>
+              </section>
+
+              <SummaryTile
+                className="col-span-2 lg:col-span-1"
+                icon={<Wallet className="h-5 w-5" />}
+                iconClassName="bg-teal-500/15 text-teal-600 ring-teal-500/30 dark:text-teal-300"
+                label="Dompet"
+                amount={walletBalance}
+                note={`${walletAccounts.length} akun`}
+                active={activeFilter === "wallet"}
+                onSelect={() => toggleFilter("wallet")}
+              >
+                <WalletBreakdown cash={cashBalance} digital={digitalBalance} />
+              </SummaryTile>
+              {hasAllocated && (
+                // Last in the row from lg (Dompet, Investasi, Dana Teralokasi), as in the mockup
+                <SummaryTile
+                  className="lg:order-last"
+                  icon={<Lock className="h-5 w-5" />}
+                  iconClassName="bg-amber-500/15 text-amber-600 ring-amber-500/30 dark:text-amber-300"
+                  label="Dana Teralokasi"
+                  amount={allocatedBalance}
+                  note={`${allocatedAccounts.length} akun · di luar total`}
+                  active={activeFilter === "allocated"}
+                  onSelect={() => toggleFilter("allocated")}
+                />
+              )}
+              <SummaryTile
+                className={hasAllocated ? undefined : "col-span-2 lg:col-span-1"}
+                icon={<TrendingUp className="h-5 w-5" />}
+                iconClassName="bg-violet-500/15 text-violet-600 ring-violet-500/30 dark:text-violet-300"
+                label="Investasi"
+                amount={investmentBalance}
+                note={`${investmentAccounts.length} akun`}
+                active={activeFilter === "investment"}
+                onSelect={() => toggleFilter("investment")}
+              />
+            </div>
+
+            {/* Filter tabs with how many accounts each holds */}
+            <div
+              role="group"
+              aria-label="Filter akun"
+              className="flex gap-1 overflow-x-auto rounded-xl border bg-muted/50 p-1"
+            >
+              {filterTabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setFilter(tab.key)}
+                  aria-pressed={activeFilter === tab.key}
+                  className={cn(
+                    "flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-all",
+                    activeFilter === tab.key
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tab.label} ({tab.count})
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Account cards, stacked wallet-style. Phones/tablets: one stack. lg: two stacks side
+            by side so the list fills the width without stretching each card edge to edge.
+            Both are always rendered and swapped with CSS (no layout jump on load); `isolate`
+            keeps the cards’ own z-indexes (1, 2, 3…) under the pinned block above. */}
+        <StackedCardList className="isolate lg:hidden">
+          {displayedAccounts.map((account, index) => renderCard(account, index, "m"))}
+        </StackedCardList>
+        <div className="hidden items-start gap-6 lg:grid lg:grid-cols-2">
+          {accountColumns.map((column, col) => (
+            <StackedCardList key={col} className="isolate">
+              {column.map((account, index) => renderCard(account, index, `d${col}`))}
+            </StackedCardList>
           ))}
         </div>
-        <Button onClick={() => setDialogOpen(true)} size="sm">
-          <Plus className="h-4 w-4 mr-1" />
-          Tambah Dompet
-        </Button>
+
+        {displayedAccounts.length === 0 && (
+          <div className="text-center py-12 text-muted-foreground">
+            <Wallet className="h-12 w-12 mx-auto mb-4 opacity-50" />
+            <p>Belum ada dompet. Tambahkan dompet pertama Anda!</p>
+          </div>
+        )}
       </div>
-
-      {/* Account cards, stacked wallet-style; tap one to open its actions */}
-      <StackedCardList className="md:max-w-2xl">
-        {displayedAccounts.map((account, index) => {
-          const isExpanded = expandedId === account.id;
-          // Gold balances come from the daily price sync, so they have no balance update
-          const canUpdateInvestment = account.type === "investment" && !account.gold_brand;
-
-          return (
-            <StackedCard
-              key={account.id}
-              id={account.id}
-              index={index}
-              color={account.color || "#3B82F6"}
-              expanded={isExpanded}
-              onToggle={() => setExpandedId(isExpanded ? null : account.id)}
-              leading={
-                <StackedCardIcon>
-                  <AccountLogo
-                    name={account.name}
-                    type={account.type}
-                    className="h-full w-full"
-                    fallback={
-                      <span style={{ color: account.color }}>
-                        {accountTypeIcons[account.type] || <Wallet className="h-5 w-5" />}
-                      </span>
-                    }
-                  />
-                </StackedCardIcon>
-              }
-              title={account.name}
-              subtitle={`${
-                account.gold_brand
-                  ? `Emas ${account.gold_brand} · ${Number(account.gold_grams)} gram`
-                  : accountTypeLabels[account.type]
-              }${account.is_allocated ? " · Teralokasi" : ""}`}
-              amount={<FormattedCurrency amount={Number(account.balance)} />}
-            >
-              <div className="flex items-center gap-2">
-                {account.type !== "investment" && (
-                  <Button
-                    onClick={() => setUpdateWalletBalanceAccount(account)}
-                    className={stackedActionClass(false, true)}
-                  >
-                    <RefreshCw className="mr-1.5 h-4 w-4" />
-                    Koreksi saldo
-                  </Button>
-                )}
-                {canUpdateInvestment && (
-                  <Button
-                    onClick={() => setUpdateBalanceAccount(account)}
-                    className={stackedActionClass(false, true)}
-                  >
-                    <RefreshCw className="mr-1.5 h-4 w-4" />
-                    Perbarui saldo
-                  </Button>
-                )}
-                {/* Gold: no balance action here, so the edit/delete buttons fill the row */}
-                {account.gold_brand && <div className="flex-1" />}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setEditingAccount(account)}
-                  aria-label={`Ubah ${account.name}`}
-                  title="Ubah"
-                  className={stackedActionClass(false)}
-                >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleDelete(account.id ?? "")}
-                  disabled={deleteMutation.isPending}
-                  aria-label={`Hapus ${account.name}`}
-                  title="Hapus"
-                  className={stackedActionClass(false)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </StackedCard>
-          );
-        })}
-      </StackedCardList>
-
-      {displayedAccounts.length === 0 && (
-        <div className="text-center py-12 text-muted-foreground">
-          <Wallet className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>Belum ada dompet. Tambahkan dompet pertama Anda!</p>
-        </div>
-      )}
 
       {/* Dialogs */}
       <AccountFormDialog
