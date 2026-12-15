@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Account } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,10 +56,10 @@ type FilterType = "all" | "wallet" | "investment" | "allocated";
 
 // Summary card that doubles as a shortcut to its filter tab: tinted icon, name, amount,
 // a note (account count) and optional extra content (e.g. a breakdown) underneath.
-// Phones: icon on the left of label/amount/note, chevron on the right.
-// lg (narrow tiles in one row): icon, label and chevron share the top line, then the amount
-// and note below, which keeps the tiles short and their labels level with "Total Saldo".
-// Only spans inside, since it renders as a <button>.
+// Icon, label and chevron share the top line; the amount and note get the tile's full width
+// below. Half-width tiles on phones are ~160px, so an icon column beside the text left the
+// amount ~80px and cut it off ("Rp 18…"). Amounts are never truncated: at worst they wrap
+// after "Rp". Only spans inside, since it renders as a <button>.
 function SummaryTile({
   className,
   icon,
@@ -93,32 +93,33 @@ function SummaryTile({
         className,
       )}
     >
-      <span className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5">
-        <span
-          aria-hidden
-          className={cn(
-            "row-span-3 flex h-9 w-9 items-center justify-center rounded-lg ring-1 ring-inset lg:row-span-1 lg:h-8 lg:w-8 lg:[&>svg]:h-4 lg:[&>svg]:w-4",
-            iconClassName,
-          )}
-        >
-          {icon}
-        </span>
-        <span className="col-start-2 row-start-1 text-xs leading-snug text-muted-foreground lg:truncate">
-          {label}
-        </span>
-        <ChevronRight
-          aria-hidden
-          className="col-start-3 row-span-3 row-start-1 h-4 w-4 text-muted-foreground lg:row-span-1"
-        />
-        <FormattedCurrency
-          amount={amount}
-          className="col-start-2 row-start-2 block truncate text-[15px] font-bold text-foreground sm:text-base lg:col-span-3 lg:col-start-1 lg:mt-2.5 lg:text-lg"
-        />
-        {note && (
-          <span className="col-start-2 row-start-3 text-xs leading-snug text-muted-foreground lg:col-span-3 lg:col-start-1">
-            {note}
+      <span className="flex w-full flex-col gap-2 lg:gap-2.5">
+        <span className="flex w-full items-center gap-2">
+          <span
+            aria-hidden
+            className={cn(
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset [&>svg]:h-4 [&>svg]:w-4",
+              iconClassName,
+            )}
+          >
+            {icon}
           </span>
-        )}
+          <span className="min-w-0 flex-1 text-xs leading-snug text-muted-foreground">
+            {label}
+          </span>
+          <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </span>
+        <span className="block w-full">
+          <FormattedCurrency
+            amount={amount}
+            className="block break-words text-base font-bold leading-tight text-foreground lg:text-lg"
+          />
+          {note && (
+            <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+              {note}
+            </span>
+          )}
+        </span>
       </span>
       {children}
     </button>
@@ -421,6 +422,19 @@ export function AccountsList({
     displayedAccounts.filter((_, i) => i % 2 === 1),
   ];
 
+  // On phones the tab row scrolls sideways: bring the active tab into view (centered), e.g.
+  // "Teralokasi" after tapping its summary tile. Horizontal only, so the page doesn't jump.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = tabsRef.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
+    row.scrollTo({
+      left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2,
+      behavior: "smooth",
+    });
+  }, [activeFilter]);
+
   // Summary tiles jump to their tab; tapping the tile of the tab already showing goes back to "Semua"
   function toggleFilter(key: Exclude<FilterType, "all">) {
     setFilter(activeFilter === key ? "all" : key);
@@ -441,17 +455,19 @@ export function AccountsList({
             layout's (bg-muted/40 over bg-background) so cards passing underneath are hidden. */}
         <div className="flex flex-col gap-6 pinned:sticky pinned:top-0 pinned:z-20 pinned:-mt-4 pinned:bg-background pinned:bg-linear-to-b pinned:from-muted/40 pinned:to-muted/40 pinned:pt-4 pinned:pb-3">
           {/* Title row; lives here because the add dialog's state does */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-2xl font-bold tracking-tight">Kelola Dompet</h1>
-              <p className="text-muted-foreground mt-1">
-                Status & Alokasi Keuangan Anda
-              </p>
+          {/* The button shares a line with the title only, so the subtitle gets the full width
+              instead of being squeezed into two lines beside the button on phones */}
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="min-w-0 text-2xl font-bold tracking-tight">Kelola Dompet</h1>
+              <Button onClick={() => setDialogOpen(true)} size="sm" className="shrink-0">
+                <Plus className="h-4 w-4 mr-1" />
+                Tambah Dompet
+              </Button>
             </div>
-            <Button onClick={() => setDialogOpen(true)} size="sm" className="mt-1 shrink-0">
-              <Plus className="h-4 w-4 mr-1" />
-              Tambah Dompet
-            </Button>
+            <p className="text-muted-foreground mt-1">
+              Status & Alokasi Keuangan Anda
+            </p>
           </div>
 
           <div className="flex flex-col gap-3">
@@ -560,11 +576,14 @@ export function AccountsList({
               />
             </div>
 
-            {/* Filter tabs with how many accounts each holds */}
+            {/* Filter tabs with how many accounts each holds. Four tabs don't fit a phone: they
+                scroll sideways (scrollbar hidden; the cut-off last tab hints there's more) and the
+                active one is scrolled into view, also when it was picked from a summary tile. */}
             <div
+              ref={tabsRef}
               role="group"
               aria-label="Filter akun"
-              className="flex gap-1 overflow-x-auto rounded-xl border bg-muted/50 p-1"
+              className="relative flex gap-1 overflow-x-auto rounded-xl border bg-muted/50 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {filterTabs.map((tab) => (
                 <button
@@ -573,7 +592,7 @@ export function AccountsList({
                   onClick={() => setFilter(tab.key)}
                   aria-pressed={activeFilter === tab.key}
                   className={cn(
-                    "flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-all",
+                    "shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-all sm:flex-1",
                     activeFilter === tab.key
                       ? "bg-background text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground",
