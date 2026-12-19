@@ -1,6 +1,7 @@
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
@@ -9,6 +10,7 @@ import {
   createTransaction,
   updateTransaction,
   deleteTransaction,
+  getFavoriteTransactions,
 } from "@/app/(dashboard)/transactions/actions";
 import { FilterState } from "@/app/(dashboard)/transactions/filter-bar";
 import { accountKeys } from "@/queries/accounts";
@@ -33,6 +35,17 @@ export interface TransactionWithRelations {
 }
 
 type TransactionPages = InfiniteData<TransactionWithRelations[], number>;
+
+// Favorites (often recorded transactions) for the add form. Own key outside ["transactions"],
+// so saving one doesn't refetch and reshuffle the chips while entering several in a row.
+export function useFavoriteTransactions(enabled = true) {
+  return useQuery({
+    queryKey: ["favorite-transactions"],
+    queryFn: () => getFavoriteTransactions(),
+    staleTime: 30 * 60 * 1000,
+    enabled,
+  });
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 

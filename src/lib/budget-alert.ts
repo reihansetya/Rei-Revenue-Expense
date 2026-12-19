@@ -1,38 +1,30 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatRupiah } from "./telegram/utils";
 import { todayWIB } from "./utils";
+import { cycleShortRange, getCycleRange } from "./cycle";
 
 // Highest first: a single expense that jumps past several thresholds sends one alert
 const ALERT_THRESHOLDS = [100, 80];
 
-// Month of a YYYY-MM-DD date: first/last day and an Indonesian label
-function monthOf(date: string) {
-  const [year, month] = date.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const prefix = date.slice(0, 7);
-  return {
-    start: `${prefix}-01`,
-    end: `${prefix}-${String(lastDay).padStart(2, "0")}`,
-    label: new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("id-ID", {
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    }),
-  };
+// Budgets run per payday cycle (28th to 27th), like the dashboard and the Siklus page.
+// Payday cycle of a YYYY-MM-DD date: first/last day and a label like "siklus 28 Nov – 27 Des"
+function cycleOf(date: string) {
+  const { start, end } = getCycleRange(date);
+  return { start, end, label: `siklus ${cycleShortRange(start)}` };
 }
 
 /**
  * Call right after an expense is saved. Returns an alert message when this expense
- * pushed the category's monthly total across a threshold, otherwise null.
+ * pushed the category's total for its payday cycle across a threshold, otherwise null.
  * Stateless: "crossed" = total before this expense < threshold <= total after it,
- * so each threshold fires once per month without storing what was already sent.
+ * so each threshold fires once per cycle without storing what was already sent.
  */
 export async function getBudgetAlert(
   supabase: SupabaseClient,
   params: { userId: string; categoryId: string; date: string; amount: number },
 ): Promise<string | null> {
   const { userId, categoryId, date, amount } = params;
-  const month = monthOf(date);
+  const period = cycleOf(date);
 
   const [{ data: category }, { data: rows }] = await Promise.all([
     supabase
@@ -47,8 +39,8 @@ export async function getBudgetAlert(
       .eq("user_id", userId)
       .eq("category_id", categoryId)
       .eq("type", "expense")
-      .gte("date", month.start)
-      .lte("date", month.end),
+      .gte("date", period.start)
+      .lte("date", period.end),
   ]);
 
   const budget = Number(category?.budget);
@@ -68,25 +60,25 @@ export async function getBudgetAlert(
 
   if (crossed === 100) {
     return (
-      `🚨 Budget ${name} terlampaui (${month.label})\n` +
+      `🚨 Budget ${name} terlampaui (${period.label})\n` +
       `${formatRupiah(total)} dari ${formatRupiah(budget)} — lebih ${formatRupiah(total - budget)}`
     );
   }
   return (
-    `⚠️ Budget ${name} sudah ${percentage}% terpakai (${month.label})\n` +
+    `⚠️ Budget ${name} sudah ${percentage}% terpakai (${period.label})\n` +
     `${formatRupiah(total)} dari ${formatRupiah(budget)} — sisa ${formatRupiah(budget - total)}`
   );
 }
 
 /**
- * Status of every budgeted category for the current WIB month (/budget, weekly recap).
+ * Status of every budgeted category for the running payday cycle, WIB (/budget, weekly recap).
  * Returns null when the user has no budgets.
  */
 export async function getBudgetStatus(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<string | null> {
-  const month = monthOf(todayWIB());
+  const period = cycleOf(todayWIB());
 
   const { data: categories } = await supabase
     .from("categories")
@@ -104,8 +96,8 @@ export async function getBudgetStatus(
     .eq("user_id", userId)
     .eq("type", "expense")
     .in("category_id", categories.map((c) => c.id))
-    .gte("date", month.start)
-    .lte("date", month.end);
+    .gte("date", period.start)
+    .lte("date", period.end);
 
   const totalByCategory = new Map<string, number>();
   (rows || []).forEach((r) => {
@@ -123,5 +115,5 @@ export async function getBudgetStatus(
     );
   });
 
-  return `📊 Budget ${month.label}\n\n${lines.join("\n\n")}`;
+  return `📊 Budget ${period.label}\n\n${lines.join("\n\n")}`;
 }

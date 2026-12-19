@@ -64,6 +64,40 @@ const RULES: BrandRule[] = [
     background: "#FFFFFF",
     padded: true,
   },
+  {
+    key: "bibit",
+    label: "Bibit",
+    pattern: /\bbibit\b/i,
+    types: ["investment"],
+    // App Store icon of "Bibit - Reksadana & Obligasi"
+    src: "/logos/bibit.png",
+  },
+  {
+    key: "gopay",
+    label: "GoPay",
+    pattern: /\bgo[\s-]?pay\b/i,
+    types: ["ewallet"],
+    // Wikimedia Commons "File:Gopay_logo_(2019).svg", on a white tile
+    src: "/logos/gopay.svg",
+    background: "#FFFFFF",
+    padded: true,
+  },
+  {
+    key: "hartadinata",
+    label: "Hartadinata",
+    pattern: /\bhartadinata\b|\bhrta\b/i,
+    types: ["investment"],
+    // App Store icon of "HRTA Gold", black corners cropped off
+    src: "/logos/hartadinata.png",
+  },
+  {
+    key: "tring",
+    label: "Tring! by Pegadaian",
+    pattern: /\btring\b/i,
+    types: ["investment"],
+    // App Store icon of "Tring! by Pegadaian", cropped closer
+    src: "/logos/tring.png",
+  },
 ];
 
 export function findBrandLogo(name: string, type: AccountType): BrandLogo | null {

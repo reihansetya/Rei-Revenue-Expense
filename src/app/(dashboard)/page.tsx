@@ -10,41 +10,22 @@ import { BudgetProgress } from "@/components/dashboard/budget-progress";
 import { UpcomingBills } from "@/components/dashboard/upcoming-bills";
 import { SafeToSpend } from "@/components/dashboard/safe-to-spend";
 import { useDashboard } from "@/queries/dashboard";
-import { format, addMonths } from "date-fns";
-import { id as localeId } from "date-fns/locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
-import { cn } from "@/lib/utils";
+import { cn, todayWIB } from "@/lib/utils";
+import { EARLIEST_CYCLE_START, cycleLabel, getCycleRange, shiftCycle } from "@/lib/cycle";
 
 export default function DashboardPage() {
-  const [currentMonth, setCurrentMonth] = useState(() => {
-    const now = new Date();
-    return format(now, "yyyy-MM");
-  });
+  // One payday cycle at a time (28th to 27th), same as the Siklus page and the budgets
+  const [currentStart] = useState(() => getCycleRange(todayWIB()).start);
+  const [cycleStart, setCycleStart] = useState(currentStart);
 
-  // isPlaceholderData: still showing the previous month while the selected one loads
-  const { data, isLoading, isPlaceholderData, error } = useDashboard(currentMonth);
+  // isPlaceholderData: still showing the previous cycle while the selected one loads
+  const { data, isLoading, isPlaceholderData, error } = useDashboard(cycleStart);
 
-  const handlePreviousMonth = () => {
-    setCurrentMonth((prev) =>
-      format(addMonths(new Date(prev + "-01"), -1), "yyyy-MM"),
-    );
-  };
-
-  const handleNextMonth = () => {
-    setCurrentMonth((prev) =>
-      format(addMonths(new Date(prev + "-01"), 1), "yyyy-MM"),
-    );
-  };
-
-  const currentMonthLabel = format(
-    new Date(currentMonth + "-01"),
-    "MMMM yyyy",
-    {
-      locale: localeId,
-    },
-  );
+  const canPrev = cycleStart > EARLIEST_CYCLE_START;
+  const canNext = cycleStart < currentStart;
 
   if (error) {
     return (
@@ -64,22 +45,29 @@ export default function DashboardPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Beranda</h1>
-          <p className="text-sm text-muted-foreground">{currentMonthLabel}</p>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span>{cycleLabel(cycleStart)}</span>
+            {cycleStart === currentStart && (
+              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">Berjalan</span>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button
             variant="outline"
             size="icon"
-            onClick={handlePreviousMonth}
-            aria-label="Bulan sebelumnya"
+            disabled={!canPrev}
+            onClick={() => setCycleStart((s) => shiftCycle(s, -1))}
+            aria-label="Siklus sebelumnya"
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <Button
             variant="outline"
             size="icon"
-            onClick={handleNextMonth}
-            aria-label="Bulan berikutnya"
+            disabled={!canNext}
+            onClick={() => setCycleStart((s) => shiftCycle(s, 1))}
+            aria-label="Siklus berikutnya"
           >
             <ChevronRight className="h-4 w-4" />
           </Button>
@@ -101,9 +89,9 @@ export default function DashboardPage() {
           cashBalance={data.cashBalance}
           digitalBalance={data.digitalBalance}
           investmentBalance={data.investmentBalance}
-          monthlyIncome={data.monthlyIncome}
-          monthlyExpense={data.monthlyExpense}
-          currentMonth={data.currentMonth}
+          cycleIncome={data.cycleIncome}
+          cycleExpense={data.cycleExpense}
+          periodLabel={data.cycle.shortLabel}
         />
 
         {/* Per-day spending room until payday */}
@@ -116,14 +104,14 @@ export default function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <SpendingPieChart
             data={data.spendingByCategory}
-            totalExpense={data.monthlyExpense}
-            month={currentMonth}
+            totalExpense={data.cycleExpense}
+            range={data.cycle}
           />
-          <MonthlyBarChart data={data.monthlyTrend} />
+          <MonthlyBarChart data={data.cycleTrend} />
         </div>
 
         {/* Budget Progress (Only shows if budget is set) */}
-        <BudgetProgress data={data.budgetProgress} month={currentMonth} />
+        <BudgetProgress data={data.budgetProgress} range={data.cycle} />
 
         {/* Charts Row 2: Line Chart */}
         <DailyTrendChart data={data.dailyData} />

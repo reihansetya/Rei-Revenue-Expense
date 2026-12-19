@@ -8,6 +8,15 @@ import { TRANSACTIONS_PAGE_SIZE } from "@/lib/transactions";
 import { toCsv } from "@/lib/csv";
 import { getBudgetAlert } from "@/lib/budget-alert";
 import { sendTelegramMessage } from "@/lib/telegram/utils";
+import { getFrequentTransactions, type FrequentTransaction } from "@/lib/transaction-habits";
+
+// Favorites for the add form: transactions recorded often lately (same as the bot's /fav)
+export async function getFavoriteTransactions(): Promise<FrequentTransaction[]> {
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+  if (!user) return [];
+  return getFrequentTransactions(supabase, user.id);
+}
 
 type TransactionFilters = {
   type?: string;

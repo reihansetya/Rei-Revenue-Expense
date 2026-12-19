@@ -26,13 +26,13 @@ interface CategoryData {
 interface SpendingPieChartProps {
   data: CategoryData[];
   totalExpense: number;
-  month: string; // "yyyy-MM", for the links to the category's transactions
+  range: { start: string; end: string }; // payday cycle, for the links to the category's transactions
 }
 
 export function SpendingPieChart({
   data,
   totalExpense,
-  month,
+  range,
 }: SpendingPieChartProps) {
   const { isHidden } = useHideNominal();
   // Transform data for recharts
@@ -51,7 +51,7 @@ export function SpendingPieChart({
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-center h-[250px] text-muted-foreground">
-            Belum ada pengeluaran bulan ini
+            Belum ada pengeluaran siklus ini
           </div>
         </CardContent>
       </Card>
@@ -103,7 +103,7 @@ export function SpendingPieChart({
           </PieChart>
         </ResponsiveContainer>
 
-        {/* List breakdown: each category opens its transactions for this month */}
+        {/* List breakdown: each category opens its transactions for this cycle */}
         <div className="mt-4 space-y-1">
           {data.slice(0, 5).map((item) => {
             const percentage =
@@ -140,7 +140,7 @@ export function SpendingPieChart({
             return item.id ? (
               <Link
                 key={item.id}
-                href={categoryTransactionsHref(item.id, month)}
+                href={categoryTransactionsHref(item.id, range)}
                 className={`${rowClass} transition-colors hover:bg-muted`}
               >
                 {row}

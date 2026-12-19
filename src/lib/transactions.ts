@@ -2,9 +2,10 @@
 // useTransactions (client), which treats a full page as "there may be more".
 export const TRANSACTIONS_PAGE_SIZE = 50;
 
-// Link from the dashboard to the transactions list filtered to one category in one
-// month (month as "yyyy-MM"). Read back by the transactions page.
-export function categoryTransactionsHref(categoryId: string, month: string) {
-  const params = new URLSearchParams({ category: categoryId, month });
+// Link from the dashboard to the transactions list filtered to one category over one
+// date range, normally a payday cycle ("yyyy-MM-dd" both ends, inclusive).
+// Read back by the transactions page.
+export function categoryTransactionsHref(categoryId: string, range: { start: string; end: string }) {
+  const params = new URLSearchParams({ category: categoryId, from: range.start, to: range.end });
   return `/transactions?${params}`;
 }

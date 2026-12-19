@@ -1,5 +1,6 @@
 import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { todayWIB } from "@/lib/utils";
+import { isDateString } from "@/lib/cycle";
 import { getAvailableMonths, getTransactions } from "./actions";
 import { getAccounts } from "../accounts/actions";
 import { getCategories } from "../categories/actions";
@@ -17,7 +18,7 @@ function monthToPeriod(month: string | undefined, now: Date) {
 export default async function TransactionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; month?: string }>;
+  searchParams: Promise<{ category?: string; month?: string; from?: string; to?: string }>;
 }) {
   // Fetch data statis (accounts, categories, monthOptions) di server
   // Transactions di-fetch client-side via TanStack Query untuk caching
@@ -25,7 +26,9 @@ export default async function TransactionsPage({
   // so the client does not wait for hydration + a second server round trip.
   // Must match the browser's "current month" filter, which is on WIB time
   const now = new Date(todayWIB());
-  const { category, month } = await searchParams;
+  const { category, month, from, to } = await searchParams;
+  // ?from=&to= (a payday cycle from the dashboard) wins over ?month=
+  const range = isDateString(from) && isDateString(to) && from <= to ? { from, to } : null;
   // Opened from a dashboard category link: the list fetches that filter itself
   const fromLink = !!category;
 
@@ -49,7 +52,9 @@ export default async function TransactionsPage({
           type: "all",
           categoryIds: [category],
           accountIds: [],
-          period: monthToPeriod(month, now),
+          ...(range
+            ? { period: "custom", customStartDate: range.from, customEndDate: range.to }
+            : { period: monthToPeriod(month, now) }),
         }
       : undefined;
 
@@ -61,7 +66,7 @@ export default async function TransactionsPage({
       <TransactionsList
         // Remount when the link filter changes (e.g. back to plain /transactions from the nav),
         // since the list keeps its filters in state
-        key={`${category ?? ""}:${month ?? ""}`}
+        key={`${category ?? ""}:${month ?? ""}:${from ?? ""}:${to ?? ""}`}
         accounts={accounts}
         categories={categories}
         monthOptions={monthOptions}

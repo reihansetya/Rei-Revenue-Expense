@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getCycleRange, shiftCycle, cycleLength, isPartialCycle, addDays, isWeekend, targetFor } from "./cycle";
+import {
+  getCycleRange,
+  shiftCycle,
+  cycleLength,
+  isPartialCycle,
+  addDays,
+  isWeekend,
+  targetFor,
+  cycleShortRange,
+  isDateString,
+} from "./cycle";
 
 test("weekend detection and per-day target", () => {
   assert.equal(isWeekend("2026-12-05"), true); // Saturday
@@ -51,4 +61,16 @@ test("partial cycle before data start", () => {
 test("addDays across month/year", () => {
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
   assert.equal(addDays("2028-02-28", 1), "2028-02-29");
+});
+
+test("short cycle label spans the year end", () => {
+  assert.equal(cycleShortRange("2026-11-28"), "28 Nov – 27 Des");
+  assert.equal(cycleShortRange("2026-12-28"), "28 Des – 27 Jan");
+});
+
+test("isDateString accepts only YYYY-MM-DD", () => {
+  assert.equal(isDateString("2026-12-28"), true);
+  assert.equal(isDateString("2026-12"), false);
+  assert.equal(isDateString("28-12-2026"), false);
+  assert.equal(isDateString(undefined), false);
 });

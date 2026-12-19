@@ -7,6 +7,7 @@ import { extractAmount } from "./amount";
 import { extractDate } from "./date";
 import {
   INCOME_KEYWORDS,
+  containsKeyword,
   findCategoryByKeyword,
   findAccountByKeyword,
 } from "./keywords";
@@ -37,14 +38,12 @@ export function parseTransaction(
   categories: { id: string; name: string; type: string }[],
   accounts: { id: string; name: string; type: string }[],
 ): ParsedTransaction {
-  const lower = message.toLowerCase().trim();
-
   // Step 1: Extract Amount
   const amount = extractAmount(message);
 
   // Step 2: Detect Type
   let type: "expense" | "income" = "expense";
-  if (INCOME_KEYWORDS.some((kw) => lower.includes(kw))) {
+  if (containsKeyword(message, INCOME_KEYWORDS)) {
     type = "income";
   }
 

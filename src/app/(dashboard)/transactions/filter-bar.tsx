@@ -19,6 +19,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { formatDateId } from "@/lib/cycle";
 
 interface MonthOption {
   key: string;
@@ -180,7 +181,11 @@ export function FilterBar({
       const v = value as string;
       if (v === "current") return "Bulan Ini";
       if (v === "last") return "Bulan Lalu";
-      if (v === "custom") return "Pilih tanggal";
+      if (v === "custom") {
+        // A range already applied (or opened from a dashboard cycle link) shows its dates
+        const { customStartDate: start, customEndDate: end } = filters;
+        return start && end ? `${formatDateId(start, false)} – ${formatDateId(end, false)}` : "Pilih tanggal";
+      }
       const m = monthOptions.find((month) => month.key === v);
       return m ? m.label : v;
     }

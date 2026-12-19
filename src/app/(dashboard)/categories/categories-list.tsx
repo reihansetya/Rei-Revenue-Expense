@@ -122,7 +122,7 @@ export function CategoriesList({
                     <p className="font-medium text-sm">{category.name}</p>
                     {category.type === "expense" && Number(category.budget) > 0 && (
                       <p className="text-xs text-muted-foreground">
-                        Budget <FormattedCurrency amount={Number(category.budget)} /> / bulan
+                        Budget <FormattedCurrency amount={Number(category.budget)} /> / siklus
                       </p>
                     )}
                   </div>

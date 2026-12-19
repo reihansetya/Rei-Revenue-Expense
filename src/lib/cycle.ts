@@ -80,6 +80,16 @@ export function cycleLabel(start: string): string {
   return `${formatDateId(start)} – ${formatDateId(getCycleRange(start).end)}`;
 }
 
+/** Label without years, e.g. "28 Nov – 27 Des", for small spaces and bot messages. */
+export function cycleShortRange(start: string): string {
+  return `${formatDateId(start, false)} – ${formatDateId(getCycleRange(start).end, false)}`;
+}
+
+/** A plain "YYYY-MM-DD" string (shape only), e.g. a date read from a URL or a client. */
+export function isDateString(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
 /** Short label for chart axes, e.g. "Nov 26" for the cycle starting 28 Nov 2026. */
 export function cycleShortLabel(start: string): string {
   const [y, m] = parse(start);

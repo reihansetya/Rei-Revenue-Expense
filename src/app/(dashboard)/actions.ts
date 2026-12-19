@@ -2,42 +2,48 @@
 
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { todayWIB } from "@/lib/utils";
-import { format, startOfMonth, endOfMonth, subMonths, eachDayOfInterval } from "date-fns";
+import {
+  addDays,
+  cycleLabel,
+  cycleShortLabel,
+  cycleShortRange,
+  daysBetween,
+  getCycleRange,
+  isDateString,
+  shiftCycle,
+} from "@/lib/cycle";
 
 type AmountRow = { type: string; amount: number | string };
 
 const sumByType = (rows: AmountRow[], type: string) =>
   rows.filter((t) => t.type === type).reduce((sum, t) => sum + Number(t.amount), 0);
 
-const dateRange = (date: Date) =>
-  [format(startOfMonth(date), "yyyy-MM-dd"), format(endOfMonth(date), "yyyy-MM-dd")] as const;
-
-export async function getDashboardData(month?: string) {
+// The dashboard covers one payday cycle (28th to 27th), like the Siklus page and the budgets.
+// `date` is any day in that cycle, normally its start; omitted = the running cycle.
+export async function getDashboardData(date?: string) {
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
 
   if (!user) return null;
 
-  // Parse month or use current (WIB: the server runs in UTC)
-  const today = new Date(todayWIB());
-  const targetDate = month ? new Date(month + "-01") : today;
-  const monthStart = startOfMonth(targetDate);
-  const monthEnd = endOfMonth(targetDate);
-  const [monthStartStr, monthEndStr] = dateRange(targetDate);
+  // WIB calendar: the server runs in UTC
+  const today = todayWIB();
+  const { start, end } = getCycleRange(isDateString(date) ? date : today);
+  const currentStart = getCycleRange(today).start;
 
-  // Trend always covers the last 6 months from today (not from the selected month)
-  const trendMonths = Array.from({ length: 6 }, (_, i) => subMonths(today, 5 - i));
+  // Trend always covers the last 6 cycles up to the running one (not from the selected cycle)
+  const trendStarts = Array.from({ length: 6 }, (_, i) => shiftCycle(currentStart, i - 5));
 
   // All queries are independent, so they run as one parallel wave instead of 12 sequential round trips.
-  // Trend stays one query per month so each stays well under PostgREST's 1000-row cap.
-  const [accountsRes, monthRes, recentRes, trendResList, budgetCategoriesRes] = await Promise.all([
+  // Trend stays one query per cycle so each stays well under PostgREST's 1000-row cap.
+  const [accountsRes, cycleRes, recentRes, trendResList, budgetCategoriesRes] = await Promise.all([
     supabase.from("accounts").select("balance, type, is_allocated").eq("user_id", user.id),
     supabase
       .from("transactions")
       .select("date, type, amount, category_id, categories(name, icon, color, budget)")
       .eq("user_id", user.id)
-      .gte("date", monthStartStr)
-      .lte("date", monthEndStr),
+      .gte("date", start)
+      .lte("date", end),
     supabase
       .from("transactions")
       .select("*, categories(name, icon, color), accounts(name)")
@@ -46,15 +52,14 @@ export async function getDashboardData(month?: string) {
       .order("created_at", { ascending: false })
       .limit(5),
     Promise.all(
-      trendMonths.map((monthDate) => {
-        const [start, end] = dateRange(monthDate);
-        return supabase
+      trendStarts.map((trendStart) =>
+        supabase
           .from("transactions")
           .select("type, amount")
           .eq("user_id", user.id)
-          .gte("date", start)
-          .lte("date", end);
-      })
+          .gte("date", trendStart)
+          .lte("date", getCycleRange(trendStart).end),
+      ),
     ),
     supabase
       .from("categories")
@@ -76,10 +81,10 @@ export async function getDashboardData(month?: string) {
   const digitalBalance = sumBalance((type) => type === "bank" || type === "ewallet");
   const investmentBalance = sumBalance((type) => type === "investment");
 
-  // 2. Monthly totals
-  const monthTransactions = monthRes.data || [];
-  const monthlyIncome = sumByType(monthTransactions, "income");
-  const monthlyExpense = sumByType(monthTransactions, "expense");
+  // 2. Cycle totals
+  const cycleTransactions = cycleRes.data || [];
+  const cycleIncome = sumByType(cycleTransactions, "income");
+  const cycleExpense = sumByType(cycleTransactions, "expense");
 
   // 3. Spending by category, keyed by id (null id = uncategorised, shown as "Lainnya").
   // The id lets the dashboard link a category to its filtered transactions.
@@ -87,7 +92,7 @@ export async function getDashboardData(month?: string) {
     string,
     { id: string | null; name: string; icon: string; color: string; total: number; budget: number | null }
   > = {};
-  monthTransactions
+  cycleTransactions
     .filter((t) => t.type === "expense")
     .forEach((t: any) => {
       const key = t.category_id ?? "none";
@@ -118,26 +123,25 @@ export async function getDashboardData(month?: string) {
     total: categoryMap[c.id]?.total ?? 0,
   }));
 
-  // 4. Daily spending for the month (for line chart)
-  const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
-  const dailyData = days.map((day) => {
-    const dayStr = format(day, "yyyy-MM-dd");
-    const dayTransactions = monthTransactions.filter((t) => t.date === dayStr);
+  // 4. Daily spending across the cycle (for line chart), 28th to 27th
+  const days = Array.from({ length: daysBetween(start, end) + 1 }, (_, i) => addDays(start, i));
+  const dailyData = days.map((dayStr) => {
+    const dayTransactions = cycleTransactions.filter((t) => t.date === dayStr);
 
     return {
-      date: format(day, "dd"),
+      date: dayStr.slice(8, 10),
       fullDate: dayStr,
       income: sumByType(dayTransactions, "income"),
       expense: sumByType(dayTransactions, "expense"),
     };
   });
 
-  // 5. Monthly trend (last 6 months)
-  const monthlyTrend = trendMonths.map((monthDate, i) => {
+  // 5. Cycle trend (last 6 cycles)
+  const cycleTrend = trendStarts.map((trendStart, i) => {
     const rows = trendResList[i].data || [];
     return {
-      month: format(monthDate, "MMM"),
-      fullMonth: format(monthDate, "MMMM yyyy"),
+      month: cycleShortLabel(trendStart),
+      fullMonth: cycleLabel(trendStart),
       income: sumByType(rows, "income"),
       expense: sumByType(rows, "expense"),
     };
@@ -149,13 +153,19 @@ export async function getDashboardData(month?: string) {
     cashBalance,
     digitalBalance,
     investmentBalance,
-    monthlyIncome,
-    monthlyExpense,
+    cycleIncome,
+    cycleExpense,
     spendingByCategory,
     budgetProgress,
     dailyData,
-    monthlyTrend,
+    cycleTrend,
     recentTransactions: recentRes.data,
-    currentMonth: format(targetDate, "MMMM yyyy"),
+    cycle: {
+      start,
+      end,
+      label: cycleLabel(start),
+      shortLabel: cycleShortRange(start),
+      isCurrent: start === currentStart,
+    },
   };
 }

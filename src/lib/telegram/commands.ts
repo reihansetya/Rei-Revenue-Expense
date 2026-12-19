@@ -4,6 +4,7 @@ import { parseAmount, formatRupiah } from "./utils";
 import { getTransferType, splitAccounts, sumBalance, todayWIB } from "../utils";
 import { getBudgetAlert, getBudgetStatus } from "../budget-alert";
 import { buildBillMessage, formatDueDate, payBill } from "../bills";
+import { getFrequentTransactions, learnCategory, type FrequentTransaction } from "../transaction-habits";
 import {
   getCurrentMonthRange,
   classifyMessage,
@@ -182,8 +183,9 @@ export async function handleStart(ctx: Context) {
       `/categories - Daftar kategori\n` +
       `/summary - Ringkasan bulan ini\n` +
       `/cancel - Batalkan wizard aktif\n` +
+      `/fav - Catat transaksi favorit\n` +
       `/undo - Hapus input terakhir dari Telegram\n` +
-      `/budget - Cek pemakaian budget bulan ini\n` +
+      `/budget - Cek pemakaian budget siklus ini\n` +
       `/tagihan - Daftar tagihan & jatuh tempo\n` +
       `/help - Bantuan`,
     { parse_mode: "Markdown" },
@@ -219,8 +221,9 @@ export async function handleHelp(ctx: Context) {
       `/categories - Lihat daftar kategori tersedia\n` +
       `/summary - Ringkasan bulan ini\n` +
       `/cancel - Batalkan wizard aktif\n` +
+      `/fav - Catat transaksi favorit\n` +
       `/undo - Hapus input terakhir dari Telegram\n` +
-      `/budget - Cek pemakaian budget bulan ini\n` +
+      `/budget - Cek pemakaian budget siklus ini\n` +
       `/tagihan - Daftar tagihan & jatuh tempo\n` +
       `/link - Hubungkan akun Telegram`,
     { parse_mode: "Markdown" },
@@ -905,6 +908,115 @@ export async function handleCallback(ctx: Context) {
     return;
   }
 
+  // "Ganti kategori" on a pending transaction: cc:<requestId> shows the category buttons again
+  if (cbData.startsWith("cc:")) {
+    const [, requestId] = cbData.split(":");
+    const data = await getTelegramSession(telegramId);
+    if (!data || data.type !== "pending" || data.requestId !== requestId) {
+      await ctx.answerCbQuery("❌ Sesi berakhir atau data tidak ditemukan.");
+      return;
+    }
+
+    const profile = await getUserByTelegramId(telegramId);
+    if (!profile) {
+      await ctx.answerCbQuery("❌ Akun belum terhubung.");
+      return;
+    }
+
+    const session = data as PendingTransaction;
+    session.choosingCategory = true;
+    await setTelegramSession(telegramId, session);
+
+    const prompt = buildPendingPrompt(profile, session);
+    await ctx.answerCbQuery();
+    await ctx.editMessageText(prompt.text, prompt.extra);
+    return;
+  }
+
+  // Category picked for a pending transaction: pc:<requestId>:<categoryId | "-" none | "=" keep>
+  if (cbData.startsWith("pc:")) {
+    const [, requestId, categoryId] = cbData.split(":");
+    const data = await getTelegramSession(telegramId);
+    if (!data || data.type !== "pending" || data.requestId !== requestId) {
+      await ctx.answerCbQuery("❌ Sesi berakhir atau data tidak ditemukan.");
+      return;
+    }
+
+    const profile = await getUserByTelegramId(telegramId);
+    if (!profile) {
+      await ctx.answerCbQuery("❌ Akun belum terhubung.");
+      return;
+    }
+
+    const session = data as PendingTransaction;
+    session.choosingCategory = false;
+    if (categoryId === "=") {
+      // "Kembali": keep the category it had
+    } else if (categoryId === "-") {
+      session.categoryId = null;
+      session.categoryName = "Tanpa Kategori";
+      session.categorySkipped = true;
+      session.categoryLearned = false;
+    } else {
+      const category = findUserCategory(profile, categoryId, session.wizardType);
+      if (!category) {
+        await ctx.answerCbQuery("❌ Kategori tidak ditemukan.");
+        return;
+      }
+      session.categoryId = category.id;
+      session.categoryName = categoryLabel(profile, category.id);
+      session.categoryPicked = true;
+      session.categoryLearned = false;
+    }
+    await setTelegramSession(telegramId, session);
+
+    const prompt = buildPendingPrompt(profile, session);
+    await ctx.answerCbQuery();
+    await ctx.editMessageText(prompt.text, prompt.extra);
+    return;
+  }
+
+  // Favorite picked from /fav: f:<requestId>:<index>, recorded today after the usual confirmation
+  if (cbData.startsWith("f:")) {
+    const [, requestId, index] = cbData.split(":");
+    const data = await getTelegramSession(telegramId);
+    const item: FrequentTransaction | undefined =
+      data?.type === "favorites" && data.requestId === requestId ? data.items?.[Number(index)] : undefined;
+    if (!item) {
+      await ctx.answerCbQuery("❌ Sesi berakhir. Ketik /fav lagi.");
+      return;
+    }
+
+    const profile = await getUserByTelegramId(telegramId);
+    if (!profile) {
+      await ctx.answerCbQuery("❌ Akun belum terhubung.");
+      return;
+    }
+
+    // The favorite's category or account may have been deleted since: then the bot asks
+    const categoryId = findUserCategory(profile, item.categoryId, item.type)?.id ?? null;
+    const account = (profile.accounts as BotProfile["accounts"]).find((a) => a.id === item.accountId);
+    const session: PendingTransaction = {
+      type: "pending",
+      userId: profile.user_id,
+      wizardType: item.type,
+      amount: item.amount,
+      categoryId,
+      categoryName: categoryLabel(profile, categoryId),
+      description: item.description,
+      date: todayWIB(),
+      accountId: account?.id ?? null,
+      accountName: account?.name ?? null,
+      requestId: newRequestId(),
+    };
+    await setTelegramSession(telegramId, session);
+
+    const prompt = buildPendingPrompt(profile, session);
+    await ctx.answerCbQuery();
+    await ctx.editMessageText(prompt.text, prompt.extra);
+    return;
+  }
+
   // CASE 1: Pilihan Kategori (Wizard)
   if (cbData.startsWith("c:")) {
     const session = await getTelegramSession(telegramId);
@@ -1193,7 +1305,11 @@ export async function handleCallback(ctx: Context) {
         `📂 Kategori: ${data.categoryName}\n` +
         `🏦 Akun: ${account?.name || "Unknown"}\n` +
         `📝 Catatan: ${data.description || "-"}\n` +
-        `📅 Tanggal: ${dateDisplay}`,
+        `📅 Tanggal: ${dateDisplay}` +
+        // Learning is just this saved transaction: the next same note looks it up
+        (data.categoryPicked && data.description
+          ? `\n\n🧠 Lain kali "${data.description}" langsung masuk ${data.categoryName}.`
+          : ""),
       { parse_mode: "Markdown" },
     );
 
@@ -1229,7 +1345,7 @@ export async function handleBudget(ctx: Context) {
   await ctx.reply(
     status ??
       "📭 Belum ada kategori dengan budget.\n\n" +
-        "Atur di web: Kategori → edit kategori pengeluaran → Anggaran Bulanan.",
+        "Atur di web: Kategori → edit kategori pengeluaran → Anggaran per Siklus.",
   );
 }
 
@@ -1659,107 +1775,200 @@ async function handleNaturalLanguageTransaction(
     return;
   }
 
-  // Tampilkan konfirmasi parsing
-  const emoji = parsed.type === "expense" ? "💸" : "💰";
-  const label = parsed.type === "expense" ? "Pengeluaran" : "Pemasukan";
-  const categoryDisplay = parsed.category.name
-    ? (profile.categories.find((c: any) => c.id === parsed.category.id)?.icon ||
-        "📦") +
-      " " +
-      parsed.category.name
-    : "Tanpa Kategori";
-  const merchantDisplay = parsed.merchant ? `🏪 ${parsed.merchant}` : "";
-  const descDisplay = parsed.description
-    ? `📝 ${parsed.description}`
-    : merchantDisplay || "Tanpa Catatan";
+  if (profile.accounts.length === 0) {
+    await ctx.reply("❌ Kamu belum punya akun. Tambahkan dulu di aplikasi.");
+    return;
+  }
 
-  const requestId = Math.random().toString(36).slice(2, 10);
+  const description = parsed.description || parsed.merchant || null;
 
-  // Jika akun sudah terdeteksi, simpan langsung
-  if (parsed.account.id) {
-    console.log(
-      `✅ Account detected: ${parsed.account.id} - ${parsed.account.name}`,
+  // What the user picked before for this same note beats the keyword guess
+  let categoryId = parsed.category.id || null;
+  let categoryLearned = false;
+  const learnedId = await learnCategory(supabase, profile.user_id, parsed.type, description);
+  if (learnedId && learnedId !== categoryId && findUserCategory(profile, learnedId, parsed.type)) {
+    categoryId = learnedId;
+    categoryLearned = true;
+  }
+
+  const session: PendingTransaction = {
+    type: "pending",
+    userId: profile.user_id,
+    wizardType: parsed.type,
+    amount: parsed.amount,
+    categoryId,
+    categoryName: categoryLabel(profile, categoryId),
+    categoryLearned,
+    description,
+    date: parsed.date,
+    accountId: parsed.account.id,
+    accountName: parsed.account.name,
+    requestId: newRequestId(),
+  };
+  await setTelegramSession(profile.telegram_id, session);
+
+  const prompt = buildPendingPrompt(profile, session);
+  await ctx.reply(prompt.text, prompt.extra);
+}
+
+// ─── Pending expense/income: category → account → confirm ─────────────────────
+
+// A transaction waiting for the user's taps (natural language or /fav). Saved by the "a:" button.
+interface PendingTransaction {
+  type: "pending";
+  userId: string;
+  wizardType: "expense" | "income";
+  amount: number;
+  categoryId: string | null;
+  categoryName: string;
+  // Category came from the user's history rather than the keywords
+  categoryLearned?: boolean;
+  // The user tapped a category in the bot (so the saved message can say it was learned)
+  categoryPicked?: boolean;
+  // The user chose "Tanpa kategori": don't ask again
+  categorySkipped?: boolean;
+  // The user tapped "Ganti kategori": show the category buttons again
+  choosingCategory?: boolean;
+  description: string | null;
+  date: string;
+  accountId: string | null;
+  accountName: string | null;
+  requestId: string;
+}
+
+const newRequestId = () => Math.random().toString(36).slice(2, 10);
+
+// The parts of getUserByTelegramId() that the pending-transaction helpers read
+interface BotProfile {
+  categories: { id: string; name: string; type: string; icon: string | null }[];
+  accounts: { id: string; name: string }[];
+}
+
+function findUserCategory(profile: BotProfile, id: string | null, type: string) {
+  if (!id) return undefined;
+  return profile.categories.find((c) => c.id === id && c.type === type);
+}
+
+function categoryLabel(profile: BotProfile, id: string | null): string {
+  const category = id ? profile.categories.find((c) => c.id === id) : undefined;
+  return category ? `${category.icon || "📦"} ${category.name}` : "Tanpa Kategori";
+}
+
+/**
+ * The next question for a pending transaction, as message text and keyboard:
+ * the category when none is known (and the user didn't skip it), then the account
+ * when none was detected, else the final Simpan / Batal.
+ */
+function buildPendingPrompt(profile: BotProfile, session: PendingTransaction) {
+  const { requestId } = session;
+  const emoji = session.wizardType === "expense" ? "💸" : "💰";
+  const label = session.wizardType === "expense" ? "Pengeluaran" : "Pemasukan";
+  const learnedNote = session.categoryLearned ? " _(dari catatanmu sebelumnya)_" : "";
+  const details =
+    `💵 Jumlah: *${formatRupiah(session.amount)}*\n` +
+    `📝 Catatan: ${session.description || "-"}\n` +
+    `📅 Tanggal: ${session.date}`;
+
+  // 1. No category yet, or the user wants another one: ask (the pick is learned for next time)
+  if (session.choosingCategory || (!session.categoryId && !session.categorySkipped)) {
+    const categories = profile.categories
+      .filter((c) => c.type === session.wizardType)
+      .sort((a, b) => a.name.localeCompare(b.name, "id"));
+    const buttons = categories.map((c) =>
+      Markup.button.callback(
+        `${c.id === session.categoryId ? "✓ " : ""}${c.icon || ""} ${c.name}`.trim(),
+        `pc:${requestId}:${c.id}`,
+      ),
+    );
+    buttons.push(Markup.button.callback("Tanpa kategori", `pc:${requestId}:-`));
+    buttons.push(
+      session.choosingCategory
+        ? Markup.button.callback("↩️ Kembali", `pc:${requestId}:=`)
+        : Markup.button.callback("❌ Batal", `cancel:${requestId}`),
     );
 
-    // Simpan ke pending session
-    await setTelegramSession(profile.telegram_id, {
-      type: "pending",
-      userId: profile.user_id,
-      wizardType: parsed.type,
-      amount: parsed.amount,
-      categoryId: parsed.category.id || null,
-      categoryName: categoryDisplay,
-      description: parsed.description || parsed.merchant || null,
-      date: parsed.date,
-      requestId,
-    });
+    return {
+      text:
+        `${emoji} *${label}*\n\n${details}\n\n` +
+        (session.choosingCategory
+          ? `📂 Ganti ke kategori apa? Pilihanmu diingat untuk catatan yang sama berikutnya.`
+          : `📂 Masuk kategori apa? Pilihanmu diingat untuk catatan yang sama berikutnya.`),
+      extra: { parse_mode: "Markdown" as const, ...Markup.inlineKeyboard(buttons, { columns: 2 }) },
+    };
+  }
 
-    // Tampilkan tombol konfirmasi langsung
-    await ctx.reply(
-      `${emoji} *Konfirmasi ${label}*\n\n` +
-        `💵 Jumlah: *${formatRupiah(parsed.amount)}*\n` +
-        `📂 Kategori: ${categoryDisplay}\n` +
-        `🏦 Akun: ${parsed.account.name}\n` +
-        `📝 Catatan: ${descDisplay}\n` +
-        `📅 Tanggal: ${parsed.date}\n\n` +
-        `Apakah sudah benar?`,
-      {
-        parse_mode: "Markdown",
+  const categoryLine = `📂 Kategori: ${session.categoryName}${learnedNote}\n`;
+  // A wrong guess (keywords or history) is fixed here, and the fix is learned like any pick
+  const changeCategory = Markup.button.callback("📂 Ganti kategori", `cc:${requestId}`);
+
+  // 2. Account detected (or remembered by a favorite): confirm
+  if (session.accountId) {
+    return {
+      text:
+        `${emoji} *Konfirmasi ${label}*\n\n` +
+        categoryLine +
+        `🏦 Akun: ${session.accountName}\n` +
+        `${details}\n\nApakah sudah benar?`,
+      extra: {
+        parse_mode: "Markdown" as const,
         ...Markup.inlineKeyboard([
           [
-            Markup.button.callback(
-              "✅ Simpan",
-              `a:${requestId}:${parsed.account.id}`,
-            ),
+            Markup.button.callback("✅ Simpan", `a:${requestId}:${session.accountId}`),
             Markup.button.callback("❌ Batal", `cancel:${requestId}`),
           ],
+          [changeCategory],
         ]),
       },
-    );
+    };
   }
-  // Jika akun belum terdeteksi, tampilkan pilihan akun
-  else {
-    console.log(`⚠️ No account detected, showing account selection`);
 
-    const accounts = profile.accounts as any[];
-    if (accounts.length === 0) {
-      await ctx.reply("❌ Kamu belum punya akun. Tambahkan dulu di aplikasi.");
-      return;
-    }
+  // 3. No account: pick one (picking saves); two accounts per row, then the other actions
+  const accountButtons = profile.accounts.map((acc) =>
+    Markup.button.callback(acc.name, `a:${requestId}:${acc.id}`),
+  );
+  const rows = [];
+  for (let i = 0; i < accountButtons.length; i += 2) rows.push(accountButtons.slice(i, i + 2));
+  rows.push([changeCategory, Markup.button.callback("❌ Batal", `cancel:${requestId}`)]);
 
-    // Simpan ke pending session
-    await setTelegramSession(profile.telegram_id, {
-      type: "pending",
-      userId: profile.user_id,
-      wizardType: parsed.type,
-      amount: parsed.amount,
-      categoryId: parsed.category.id || null,
-      categoryName: categoryDisplay,
-      description: parsed.description || parsed.merchant || null,
-      date: parsed.date,
-      requestId,
-    });
-
-    const buttons = accounts.map((acc: any) =>
-      Markup.button.callback(acc.name, `a:${requestId}:${acc.id}`),
-    );
-
-    // Tambah tombol cancel
-    buttons.push(Markup.button.callback("❌ Batal", `cancel:${requestId}`));
-
-    await ctx.reply(
+  return {
+    text:
       `${emoji} *Konfirmasi ${label}*\n\n` +
-        `💵 Jumlah: *${formatRupiah(parsed.amount)}*\n` +
-        `📂 Kategori: ${categoryDisplay}\n` +
-        `📝 Catatan: ${descDisplay}\n` +
-        `📅 Tanggal: ${parsed.date}\n\n` +
-        `Pilih akun untuk menyimpan:`,
-      {
-        parse_mode: "Markdown",
-        ...Markup.inlineKeyboard(buttons, { columns: 2 }),
-      },
-    );
+      categoryLine +
+      `${details}\n\nPilih akun untuk menyimpan:`,
+    extra: { parse_mode: "Markdown" as const, ...Markup.inlineKeyboard(rows) },
+  };
+}
+
+// /fav — transactions recorded often (same note, amount and category), one tap to record again today
+export async function handleFavorites(ctx: Context) {
+  const telegramId = ctx.from?.id;
+  if (!telegramId) return;
+
+  const profile = await getUserByTelegramId(telegramId);
+  if (!profile) {
+    await ctx.reply("❌ Akun belum terhubung. Gunakan /link terlebih dahulu.");
+    return;
   }
+
+  const items = await getFrequentTransactions(supabase, profile.user_id);
+  if (items.length === 0) {
+    await ctx.reply(
+      "⭐ Belum ada transaksi favorit.\n\n" +
+        "Favorit muncul sendiri dari transaksi yang kamu catat minimal 2 kali " +
+        "dengan catatan, nominal, dan kategori yang sama dalam 90 hari terakhir.",
+    );
+    return;
+  }
+
+  const requestId = newRequestId();
+  await setTelegramSession(telegramId, { type: "favorites", requestId, items });
+
+  const buttons = items.map((item, i) => {
+    const icon = findUserCategory(profile, item.categoryId, item.type)?.icon ?? (item.type === "income" ? "💰" : "💸");
+    return [Markup.button.callback(`${icon} ${item.description} · ${formatRupiah(item.amount)}`, `f:${requestId}:${i}`)];
+  });
+
+  await ctx.reply("⭐ Transaksi favorit\nPilih untuk dicatat hari ini:", Markup.inlineKeyboard(buttons));
 }
 
 // Helper: Handle natural language transfer

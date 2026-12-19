@@ -5,17 +5,17 @@ import { getDashboardData } from "@/app/(dashboard)/actions";
 
 export const dashboardKeys = {
   all: ["dashboard"] as const,
-  byMonth: (month?: string) => ["dashboard", month ?? "current"] as const,
+  byCycle: (cycleStart?: string) => ["dashboard", cycleStart ?? "current"] as const,
 };
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 
-export function useDashboard(month?: string) {
+export function useDashboard(cycleStart?: string) {
   return useQuery({
-    queryKey: dashboardKeys.byMonth(month),
-    queryFn: () => getDashboardData(month),
+    queryKey: dashboardKeys.byCycle(cycleStart),
+    queryFn: () => getDashboardData(cycleStart),
     staleTime: 60 * 1000, // 1 menit
-    // Keep showing the previous month while the next one loads, instead of flashing the skeleton
+    // Keep showing the previous cycle while the next one loads, instead of flashing the skeleton
     placeholderData: keepPreviousData,
   });
 }

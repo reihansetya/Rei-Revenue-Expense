@@ -121,7 +121,7 @@ export function CategoryFormDialog({
 
           {selectedType === "expense" && (
             <div className="space-y-2">
-              <Label htmlFor="budget">Anggaran Bulanan (Opsional)</Label>
+              <Label htmlFor="budget">Anggaran per Siklus (Opsional)</Label>
               <NumericFormat
                 id="budget"
                 name="budget"
@@ -134,7 +134,7 @@ export function CategoryFormDialog({
                 allowNegative={false}
                 defaultValue={defaultValues?.budget ?? undefined}
               />
-              <p className="text-xs text-muted-foreground">Isi untuk memantau batas pengeluaran kategori ini per bulan.</p>
+              <p className="text-xs text-muted-foreground">Isi untuk memantau batas pengeluaran kategori ini per siklus gajian (tanggal 28 sampai 27).</p>
             </div>
           )}
 

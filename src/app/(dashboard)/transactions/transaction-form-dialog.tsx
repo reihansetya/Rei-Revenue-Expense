@@ -14,15 +14,18 @@ import {
 } from "@/components/ui/select";
 import { NumericFormat } from "react-number-format";
 import Link from "next/link";
-import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
 import { cn, todayWIB } from "@/lib/utils";
 import {
   useCreateTransaction,
   useUpdateTransaction,
+  useFavoriteTransactions,
   TransactionWithRelations,
 } from "@/queries/transactions";
 import { useCategoryUsage } from "@/queries/categories";
+import { FormattedCurrency } from "@/components/ui/formatted-currency";
+import type { FrequentTransaction } from "@/lib/transaction-habits";
 
 interface TransactionFormDialogProps {
   open: boolean;
@@ -55,6 +58,75 @@ function saveLastUsed(value: LastUsed) {
   }
 }
 
+// List of favorites over the add form (a nested dialog: closing it keeps the form open).
+// Picking one fills the form; the user still taps Simpan.
+function FavoritesDialog({
+  open,
+  onClose,
+  favorites,
+  categories,
+  accounts,
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  favorites: FrequentTransaction[];
+  categories: Category[];
+  accounts: Account[];
+  onPick: (favorite: FrequentTransaction) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <ResponsiveDialogContent>
+        <div className="space-y-1 pr-8">
+          <DialogTitle className="text-lg font-semibold">⭐ Transaksi favorit</DialogTitle>
+          <DialogDescription>
+            Sering kamu catat dalam 90 hari terakhir. Pilih satu untuk mengisi form.
+          </DialogDescription>
+        </div>
+        <ul className="-mx-2 divide-y">
+          {favorites.map((fav) => {
+            const category = categories.find((c) => c.id === fav.categoryId);
+            const account = accounts.find((a) => a.id === fav.accountId);
+            const meta = [category?.name ?? "Tanpa kategori", account?.name, `${fav.count}× dicatat`]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <li key={`${fav.type}|${fav.description}|${fav.amount}|${fav.categoryId ?? ""}`}>
+                <button
+                  type="button"
+                  onClick={() => onPick(fav)}
+                  className="flex w-full items-center gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base"
+                    style={{ backgroundColor: `${category?.color ?? "#6B7280"}20` }}
+                  >
+                    {category?.icon ?? (fav.type === "income" ? "💰" : "💸")}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{fav.description}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{meta}</span>
+                  </span>
+                  <FormattedCurrency
+                    amount={fav.amount}
+                    showSign
+                    sign={fav.type === "income" ? "+" : "-"}
+                    className={cn(
+                      "shrink-0 text-sm font-semibold tabular-nums",
+                      fav.type === "income" ? "text-emerald-500" : "text-rose-500",
+                    )}
+                  />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </ResponsiveDialogContent>
+    </Dialog>
+  );
+}
+
 export function TransactionFormDialog({
   open,
   onClose,
@@ -75,8 +147,13 @@ export function TransactionFormDialog({
     transaction ? (transaction.account_id ?? "") : (readLastUsed().accountId ?? ""),
   );
   const [date, setDate] = useState(() => transaction?.date ?? todayWIB());
-  // Bumped after "Simpan & tambah lagi" to remount (clear) amount and note
+  // Bumped after "Simpan & tambah lagi" to remount (clear) amount and note,
+  // and after picking a favorite to remount them with its values
   const [formKey, setFormKey] = useState(0);
+  // Amount and note of the picked favorite (both inputs are uncontrolled)
+  const [prefill, setPrefill] = useState<{ amount: number; description: string } | null>(null);
+  const { data: favorites = [] } = useFavoriteTransactions(!isEdit);
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
   // The dialog focuses the amount first, so the numeric keypad opens right away
   const amountRef = useRef<HTMLInputElement>(null);
 
@@ -98,6 +175,19 @@ export function TransactionFormDialog({
     setSelectedCategoryId(lastUsed.categoryIds?.expense ?? "");
     setSelectedAccountId(lastUsed.accountId ?? "");
     setDate(todayWIB());
+    setPrefill(null);
+  }
+
+  // Fills everything but the date (stays as chosen, today by default); the user still taps Simpan
+  function applyFavorite(favorite: FrequentTransaction) {
+    setSelectedType(favorite.type);
+    setSelectedCategoryId(favorite.categoryId ?? "");
+    // A deleted account falls back to the one already chosen
+    if (favorite.accountId && accounts.some((a) => a.id === favorite.accountId)) {
+      setSelectedAccountId(favorite.accountId);
+    }
+    setPrefill({ amount: favorite.amount, description: favorite.description });
+    setFormKey((key) => key + 1);
   }
 
   function handleClose() {
@@ -149,6 +239,7 @@ export function TransactionFormDialog({
 
         if (addAnother) {
           // Keep type, category, account and date; clear amount and note
+          setPrefill(null);
           setFormKey((key) => key + 1);
         } else {
           resetForm();
@@ -167,6 +258,31 @@ export function TransactionFormDialog({
         <DialogTitle className="text-lg font-semibold">
           {isEdit ? "Edit Transaksi" : "Tambah Transaksi"}
         </DialogTitle>
+        {/* Favorites (recorded often lately) open in their own list; outside the form so the
+            button survives the remount that fills it */}
+        {!isEdit && favorites.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setFavoritesOpen(true)}
+            className="h-10 justify-between md:h-9"
+          >
+            <span>⭐ Pilih dari favorit</span>
+            <span className="text-xs text-muted-foreground">{favorites.length} transaksi</span>
+          </Button>
+        )}
+        <FavoritesDialog
+          open={favoritesOpen}
+          onClose={() => setFavoritesOpen(false)}
+          favorites={favorites}
+          categories={categories}
+          accounts={accounts}
+          onPick={(fav) => {
+            applyFavorite(fav);
+            setFavoritesOpen(false);
+          }}
+        />
+
         <form key={formKey} onSubmit={handleSubmit} className="space-y-4">
           {/* Type Selector */}
           <div className="flex gap-2">
@@ -202,7 +318,7 @@ export function TransactionFormDialog({
               thousandSeparator="."
               decimalSeparator=","
               placeholder="50.000"
-              defaultValue={transaction ? Number(transaction.amount) : undefined}
+              defaultValue={transaction ? Number(transaction.amount) : prefill?.amount}
               allowNegative={false}
               required
             />
@@ -315,7 +431,7 @@ export function TransactionFormDialog({
               id="description"
               name="description"
               placeholder="Makan siang, belanja, dll"
-              defaultValue={transaction?.description ?? ""}
+              defaultValue={transaction?.description ?? prefill?.description ?? ""}
             />
           </div>
 

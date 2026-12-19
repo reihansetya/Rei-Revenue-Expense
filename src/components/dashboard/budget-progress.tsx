@@ -14,10 +14,11 @@ interface BudgetProgressProps {
     total: number;
     budget: number | null;
   }[];
-  month: string; // "yyyy-MM", for the links to the category's transactions
+  range: { start: string; end: string }; // payday cycle, for the links to the category's transactions
 }
 
-export function BudgetProgress({ data, month }: BudgetProgressProps) {
+// Budgets are per payday cycle (28th to 27th), same as the Telegram alerts and /budget
+export function BudgetProgress({ data, range }: BudgetProgressProps) {
   const budgetData = data.filter((item) => item.budget && item.budget > 0);
 
   if (budgetData.length === 0) {
@@ -42,11 +43,11 @@ export function BudgetProgress({ data, month }: BudgetProgressProps) {
             progressColor = "#F59E0B"; // Amber when getting close
           }
 
-          // The whole row opens this category's transactions for the month
+          // The whole row opens this category's transactions for the cycle
           return (
             <Link
               key={item.id}
-              href={categoryTransactionsHref(item.id, month)}
+              href={categoryTransactionsHref(item.id, range)}
               className="-mx-2 space-y-2 rounded-md px-2 py-2 transition-colors hover:bg-muted"
             >
               <div className="flex items-center justify-between gap-2 text-sm">
@@ -72,7 +73,7 @@ export function BudgetProgress({ data, month }: BudgetProgressProps) {
                 />
               </div>
               {percentage >= 100 && (
-                <p className="text-xs text-red-500 font-medium">Anggaran sudah melebihi batas bulan ini.</p>
+                <p className="text-xs text-red-500 font-medium">Anggaran sudah melebihi batas siklus ini.</p>
               )}
             </Link>
           );

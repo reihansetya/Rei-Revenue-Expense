@@ -15,9 +15,9 @@ interface SummaryCardsProps {
   cashBalance: number;
   digitalBalance: number;
   investmentBalance: number;
-  monthlyIncome: number;
-  monthlyExpense: number;
-  currentMonth: string;
+  cycleIncome: number;
+  cycleExpense: number;
+  periodLabel: string; // payday cycle, e.g. "28 Nov – 27 Des"
 }
 
 export function SummaryCards({
@@ -26,9 +26,9 @@ export function SummaryCards({
   cashBalance,
   digitalBalance,
   investmentBalance,
-  monthlyIncome,
-  monthlyExpense,
-  currentMonth,
+  cycleIncome,
+  cycleExpense,
+  periodLabel,
 }: SummaryCardsProps) {
   return (
     <div className="flex flex-col gap-4">
@@ -119,12 +119,12 @@ export function SummaryCards({
           </CardHeader>
           <CardContent className="px-4 pb-4">
             <FormattedCurrency
-              amount={monthlyIncome}
+              amount={cycleIncome}
               showSign
               sign="+"
               className="text-base md:text-xl font-bold text-emerald-500 truncate"
             />
-            <p className="text-xs text-muted-foreground">{currentMonth}</p>
+            <p className="text-xs text-muted-foreground">{periodLabel}</p>
           </CardContent>
         </Card>
 
@@ -135,12 +135,12 @@ export function SummaryCards({
           </CardHeader>
           <CardContent className="px-4 pb-4">
             <FormattedCurrency
-              amount={monthlyExpense}
+              amount={cycleExpense}
               showSign
               sign="-"
               className="text-base md:text-xl font-bold text-rose-500 truncate"
             />
-            <p className="text-xs text-muted-foreground">{currentMonth}</p>
+            <p className="text-xs text-muted-foreground">{periodLabel}</p>
           </CardContent>
         </Card>
       </div>

@@ -44,7 +44,7 @@ export function MonthlyBarChart({ data }: MonthlyBarChartProps) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Transaksi Bulanan</CardTitle>
+          <CardTitle className="text-base">Transaksi per Siklus</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-center h-62.5 text-muted-foreground">
@@ -59,7 +59,7 @@ export function MonthlyBarChart({ data }: MonthlyBarChartProps) {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">
-          Transaksi Bulanan (6 Bulan Terakhir)
+          Transaksi per Siklus (6 Siklus Terakhir)
         </CardTitle>
       </CardHeader>
       <CardContent>

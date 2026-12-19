@@ -48,7 +48,7 @@ export function DailyTrendChart({ data }: DailyTrendChartProps) {
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-center h-50 text-muted-foreground">
-            Belum ada transaksi bulan ini
+            Belum ada transaksi siklus ini
           </div>
         </CardContent>
       </Card>
@@ -58,7 +58,7 @@ export function DailyTrendChart({ data }: DailyTrendChartProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Transaksi Harian Bulan Ini</CardTitle>
+        <CardTitle className="text-base">Transaksi Harian Siklus Ini</CardTitle>
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={200}>

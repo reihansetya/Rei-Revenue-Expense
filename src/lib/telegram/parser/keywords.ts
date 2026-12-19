@@ -279,12 +279,29 @@ export const PERIOD_KEYWORDS: Record<string, string> = {
   semuanya: "all",
 };
 
+const regexCache = new Map<string, RegExp>();
+
 /**
- * Check apakah string mengandung keyword dari array
+ * The keyword as a whole word (or words), so "botol" doesn't count as "tol", "kursi" as "rs"
+ * or "pair" as "air". Still matches with a common suffix ("makanan", "parkirnya", "kopiku")
+ * and right next to a number ("kopi25k"): only letters break a match, not digits.
+ */
+export function matchesKeyword(text: string, keyword: string): boolean {
+  const kw = keyword.toLowerCase();
+  let regex = regexCache.get(kw);
+  if (!regex) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    regex = new RegExp(`(?<!\\p{L})${escaped}(?:nya|an|ku)?(?!\\p{L})`, "u");
+    regexCache.set(kw, regex);
+  }
+  return regex.test(text.toLowerCase());
+}
+
+/**
+ * Check apakah string mengandung keyword dari array (as whole words, see matchesKeyword)
  */
 export function containsKeyword(text: string, keywords: string[]): boolean {
-  const lower = text.toLowerCase();
-  return keywords.some((keyword) => lower.includes(keyword.toLowerCase()));
+  return keywords.some((keyword) => matchesKeyword(text, keyword));
 }
 
 /**
@@ -294,10 +311,8 @@ export function findCategoryByKeyword(text: string): {
   name: string | null;
   type: "expense" | "income" | null;
 } {
-  const lower = text.toLowerCase();
-
   for (const [categoryName, data] of Object.entries(CATEGORY_KEYWORDS)) {
-    if (data.keywords.some((kw) => lower.includes(kw))) {
+    if (containsKeyword(text, data.keywords)) {
       return {
         name: categoryName,
         type: data.type,
@@ -312,10 +327,8 @@ export function findCategoryByKeyword(text: string): {
  * Find account berdasarkan keyword
  */
 export function findAccountByKeyword(text: string): string | null {
-  const lower = text.toLowerCase();
-
   for (const [accountName, keywords] of Object.entries(ACCOUNT_KEYWORDS)) {
-    if (keywords.some((kw) => lower.includes(kw))) {
+    if (containsKeyword(text, keywords)) {
       return accountName;
     }
   }
