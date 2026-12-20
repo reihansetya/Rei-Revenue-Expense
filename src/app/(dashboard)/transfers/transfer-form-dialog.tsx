@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useFormStatus } from "react-dom";
 import {
   ArrowRightLeft,
   Plus,
@@ -56,9 +57,27 @@ const formatCurrency = (amount: number) => {
   }).format(amount);
 };
 
+// Must be rendered inside the <form> so useFormStatus sees its pending state.
+// A form action runs inside a transition, so a plain useState flag set in the
+// action only renders after the action finishes, leaving the button clickable
+// while the request is in flight.
+function SubmitButton({ disabled }: { disabled: boolean }) {
+  const { pending } = useFormStatus();
+  return (
+    <Button
+      type="submit"
+      disabled={pending || disabled}
+      className="bg-blue-600 hover:bg-blue-700 text-white"
+    >
+      {pending ? "Menyimpan..." : "Transfer"}
+    </Button>
+  );
+}
+
 export function TransferFormDialog({ accounts }: TransferFormDialogProps) {
   const [open, setOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  // Synchronous guard: blocks a second submit fired before React re-renders
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [fromAccountId, setFromAccountId] = useState<string>("");
   const [toAccountId, setToAccountId] = useState<string>("");
@@ -73,26 +92,31 @@ export function TransferFormDialog({ accounts }: TransferFormDialogProps) {
   const goldAccount = fromAccount?.gold_brand ? fromAccount : toAccount?.gold_brand ? toAccount : null;
 
   async function handleSubmit(formData: FormData) {
-    setIsLoading(true);
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setError(null);
 
-    // Clean up formatted amount before submit (remove dots)
-    const rawAmount = formData.get("amount") as string;
-    if (rawAmount) {
-      formData.set("amount", rawAmount.replace(/\./g, ""));
-    }
+    try {
+      // Clean up formatted amount before submit (remove dots)
+      const rawAmount = formData.get("amount") as string;
+      if (rawAmount) {
+        formData.set("amount", rawAmount.replace(/\./g, ""));
+      }
 
-    const result = await createTransfer(formData);
+      const result = await createTransfer(formData);
 
-    if (result.error) {
-      setError(result.error);
-      setIsLoading(false);
-    } else {
-      setOpen(false);
-      setIsLoading(false);
-      // Reset form
-      setFromAccountId("");
-      setToAccountId("");
+      if (result.error) {
+        setError(result.error);
+      } else {
+        setOpen(false);
+        // Reset form
+        setFromAccountId("");
+        setToAccountId("");
+      }
+    } catch {
+      setError("Gagal menyimpan transfer. Coba lagi.");
+    } finally {
+      submittingRef.current = false;
     }
   }
 
@@ -298,13 +322,7 @@ export function TransferFormDialog({ accounts }: TransferFormDialogProps) {
             >
               Batal
             </Button>
-            <Button
-              type="submit"
-              disabled={isLoading || !fromAccountId || !toAccountId}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
-            >
-              {isLoading ? "Menyimpan..." : "Transfer"}
-            </Button>
+            <SubmitButton disabled={!fromAccountId || !toAccountId} />
           </div>
         </form>
       </DialogContent>

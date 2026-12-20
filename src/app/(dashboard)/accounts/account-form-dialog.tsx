@@ -46,7 +46,9 @@ export function AccountFormDialog({
     defaultValues?.color || "#3B82F6",
   );
   const [type, setType] = useState<string>(defaultValues?.type || "bank");
-  const [goldBrand, setGoldBrand] = useState<string>(defaultValues?.gold_brand || "none");
+  const [goldBrand, setGoldBrand] = useState<string>(
+    defaultValues?.gold_brand || "none",
+  );
   const isGold = type === "investment" && goldBrand !== "none";
 
   if (!open) return null;
@@ -86,7 +88,11 @@ export function AccountFormDialog({
 
           <div className="space-y-2">
             <Label htmlFor="type">Tipe Dompet</Label>
-            <Select name="type" value={type} onValueChange={(val) => setType(val || "bank")}>
+            <Select
+              name="type"
+              value={type}
+              onValueChange={(val) => setType(val || "bank")}
+            >
               <SelectTrigger>
                 <SelectValue placeholder="Pilih tipe dompet" />
               </SelectTrigger>
@@ -111,7 +117,8 @@ export function AccountFormDialog({
                   <SelectValue>
                     {goldBrand === "none"
                       ? "Bukan emas"
-                      : GOLD_BRANDS[goldBrand as keyof typeof GOLD_BRANDS].label}
+                      : GOLD_BRANDS[goldBrand as keyof typeof GOLD_BRANDS]
+                          .label}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -146,7 +153,8 @@ export function AccountFormDialog({
                 required
               />
               <p className="text-xs text-muted-foreground">
-                Saldo dihitung otomatis dari gram × harga buyback setiap hari kerja.
+                Saldo dihitung otomatis dari gram × harga buyback setiap hari
+                kerja.
               </p>
             </div>
           )}
