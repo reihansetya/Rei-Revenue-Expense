@@ -332,8 +332,8 @@ export function AccountsList({
       : []),
   ];
 
-  // One stacked account card; tap it to open its actions. Rendered once in the phone list
-  // and once in the two desktop columns, so idPrefix keeps each copy’s panel id unique.
+  // One stacked account card; tap it to open its actions. Rendered in the phone list, the
+  // 2-column (lg) and the 3-column (xl) layouts, so idPrefix keeps each copy’s panel id unique.
   const renderCard = (account: Account, index: number, idPrefix: string) => {
     const isExpanded = expandedId === account.id;
     // Gold balances come from the daily price sync, so they have no balance update
@@ -416,11 +416,10 @@ export function AccountsList({
     );
   };
 
-  // Desktop: two stacks side by side, dealt left/right so the biggest balances sit on top
-  const accountColumns = [
-    displayedAccounts.filter((_, i) => i % 2 === 0),
-    displayedAccounts.filter((_, i) => i % 2 === 1),
-  ];
+  // Desktop: stacks side by side (2 on lg, 3 on xl), dealt round-robin so the biggest
+  // balances sit on top of each stack
+  const dealColumns = (count: number) =>
+    Array.from({ length: count }, (_, col) => displayedAccounts.filter((_, i) => i % count === col));
 
   // On phones the tab row scrolls sideways: bring the active tab into view (centered), e.g.
   // "Teralokasi" after tapping its summary tile. Horizontal only, so the page doesn't jump.
@@ -449,7 +448,7 @@ export function AccountsList({
 
   return (
     <>
-      <div className="flex flex-col gap-6 md:max-w-2xl lg:max-w-6xl">
+      <div className="mx-auto flex w-full flex-col gap-6 md:max-w-2xl lg:max-w-none">
         {/* Title, summary and tabs. On wide + tall screens ("pinned", see globals.css) this block
             sticks to the top and only the stacked cards below scroll. Its background repeats the
             layout's (bg-muted/40 over bg-background) so cards passing underneath are hidden. */}
@@ -606,16 +605,23 @@ export function AccountsList({
         </div>
 
         {/* Account cards, stacked wallet-style. Phones/tablets: one stack. lg: two stacks side
-            by side so the list fills the width without stretching each card edge to edge.
+            by side, xl: three, so the list fills the width without stretching each card edge to edge.
             Both are always rendered and swapped with CSS (no layout jump on load); `isolate`
             keeps the cards’ own z-indexes (1, 2, 3…) under the pinned block above. */}
         <StackedCardList className="isolate lg:hidden">
           {displayedAccounts.map((account, index) => renderCard(account, index, "m"))}
         </StackedCardList>
-        <div className="hidden items-start gap-6 lg:grid lg:grid-cols-2">
-          {accountColumns.map((column, col) => (
+        <div className="hidden items-start gap-6 lg:grid lg:grid-cols-2 xl:hidden">
+          {dealColumns(2).map((column, col) => (
             <StackedCardList key={col} className="isolate">
               {column.map((account, index) => renderCard(account, index, `d${col}`))}
+            </StackedCardList>
+          ))}
+        </div>
+        <div className="hidden items-start gap-6 xl:grid xl:grid-cols-3">
+          {dealColumns(3).map((column, col) => (
+            <StackedCardList key={col} className="isolate">
+              {column.map((account, index) => renderCard(account, index, `x${col}`))}
             </StackedCardList>
           ))}
         </div>

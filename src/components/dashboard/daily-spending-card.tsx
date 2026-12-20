@@ -88,7 +88,7 @@ export function DailySpendingCard({ days }: DailySpendingCardProps) {
             </>
           );
           const cellClass = cn(
-            "flex aspect-square min-h-11 flex-col items-center justify-center rounded-xl px-0.5",
+            "flex aspect-square min-h-11 flex-col lg:aspect-auto lg:h-14 items-center justify-center rounded-xl px-0.5",
             happened ? "bg-muted" : "border border-border/60",
             d.isToday && "bg-transparent ring-2 ring-foreground/70 ring-inset",
           );

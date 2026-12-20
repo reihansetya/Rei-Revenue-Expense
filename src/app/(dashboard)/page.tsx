@@ -44,79 +44,122 @@ export default function DashboardPage() {
 
   const { cycle } = data;
 
+  // Phones: one column in mobile order (order-*). The three column wrappers are display:contents
+  // below lg, so their cards join that single column and the order-* values sort them.
+  // lg: columns 1 and 2 side by side, column 3 as a row of two underneath.
+  // xl: three columns using the full width. Each column is its own flex stack, so cards keep
+  // their own height instead of lining up in grid rows.
+  // Wrappers use empty:hidden because some cards render nothing (no bills, no budgets).
+  const slot = (order: string) => cn("empty:hidden", order);
+
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-3.5">
-      <CycleNav
-        label={cycle.shortLabel}
-        isCurrent={cycle.isCurrent}
-        dayIndex={cycle.dayIndex}
-        totalDays={cycle.totalDays}
-        daysLeft={cycle.daysLeft}
-        canPrev={canPrev}
-        canNext={canNext}
-        onPrev={() => setCycleStart((s) => shiftCycle(s, -1))}
-        onNext={() => setCycleStart((s) => shiftCycle(s, 1))}
-      />
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-3.5 lg:max-w-none">
+      <div className="lg:mx-auto lg:w-full lg:max-w-md">
+        <CycleNav
+          label={cycle.shortLabel}
+          isCurrent={cycle.isCurrent}
+          dayIndex={cycle.dayIndex}
+          totalDays={cycle.totalDays}
+          daysLeft={cycle.daysLeft}
+          canPrev={canPrev}
+          canNext={canNext}
+          onPrev={() => setCycleStart((s) => shiftCycle(s, -1))}
+          onNext={() => setCycleStart((s) => shiftCycle(s, 1))}
+        />
+      </div>
 
       <div
-        className={cn("flex flex-col gap-3.5 transition-opacity", isPlaceholderData && "pointer-events-none opacity-60")}
+        className={cn(
+          "flex flex-col gap-3.5 transition-opacity lg:grid lg:grid-cols-2 lg:items-start xl:grid-cols-3",
+          isPlaceholderData && "pointer-events-none opacity-60",
+        )}
         aria-busy={isPlaceholderData}
       >
-        {/* Per-day spending room until payday: only meaningful for the running cycle */}
-        {cycle.isCurrent &&
-          (safeLoading || !safe ? (
-            <SafeToSpendHeroSkeleton />
-          ) : (
-            <SafeToSpendHero safe={safe} dayIndex={cycle.dayIndex} totalDays={cycle.totalDays} />
-          ))}
+        {/* Column 1: where the cycle stands, and how it went */}
+        <div className="contents lg:flex lg:flex-col lg:gap-3.5">
+          {/* Per-day spending room until payday: only meaningful for the running cycle */}
+          {cycle.isCurrent && (
+            <div className={slot("order-1")}>
+              {safeLoading || !safe ? (
+                <SafeToSpendHeroSkeleton />
+              ) : (
+                <SafeToSpendHero safe={safe} dayIndex={cycle.dayIndex} totalDays={cycle.totalDays} />
+              )}
+            </div>
+          )}
 
-        {/* Overdue / due within 7 days (only shows if any) */}
-        <UpcomingBills />
+          {/* Overdue / due within 7 days (only shows if any) */}
+          <div className={slot("order-2")}>
+            <UpcomingBills />
+          </div>
 
-        <BalanceCard
-          total={data.totalBalance}
-          cash={data.cashBalance}
-          digital={data.digitalBalance}
-          investment={data.investmentBalance}
-        />
+          <div className={slot("order-4")}>
+            <CashFlowCard
+              income={data.cycleIncome}
+              expense={data.cycleExpense}
+              investment={data.cycleInvestment}
+              net={data.cycleNet}
+              isCurrent={cycle.isCurrent}
+            />
+          </div>
 
-        <CashFlowCard
-          income={data.cycleIncome}
-          expense={data.cycleExpense}
-          investment={data.cycleInvestment}
-          net={data.cycleNet}
-          isCurrent={cycle.isCurrent}
-        />
+          <div className={slot("order-6")}>
+            <CycleTrendCard
+              data={data.cycleTrend}
+              current={{
+                range: cycle.shortLabel,
+                income: data.cycleIncome,
+                expense: data.cycleExpense,
+                investment: data.cycleInvestment,
+                net: data.cycleNet,
+                isCurrent: cycle.isCurrent,
+              }}
+            />
+          </div>
 
-        <CategorySpendingCard
-          data={data.spendingByCategory}
-          totalExpense={data.cycleExpense}
-          investment={data.cycleInvestment}
-          range={cycle}
-        />
+        </div>
 
-        <CycleTrendCard
-          data={data.cycleTrend}
-          current={{
-            range: cycle.shortLabel,
-            income: data.cycleIncome,
-            expense: data.cycleExpense,
-            investment: data.cycleInvestment,
-            net: data.cycleNet,
-            isCurrent: cycle.isCurrent,
-          }}
-        />
+        {/* Column 2: balances and where the money went */}
+        <div className="contents lg:flex lg:flex-col lg:gap-3.5">
+          <div className={slot("order-3")}>
+            <BalanceCard
+              total={data.totalBalance}
+              cash={data.cashBalance}
+              digital={data.digitalBalance}
+              investment={data.investmentBalance}
+            />
+          </div>
 
-        <DailySpendingCard days={data.dailyData} />
+          <div className={slot("order-5")}>
+            <CategorySpendingCard
+              data={data.spendingByCategory}
+              totalExpense={data.cycleExpense}
+              investment={data.cycleInvestment}
+              range={cycle}
+            />
+          </div>
 
-        {/* Only shows if a budget is set */}
-        <BudgetProgress
-          data={data.budgetProgress}
-          range={cycle}
-          daysLeft={cycle.isCurrent ? cycle.daysLeft : null}
-        />
+          {/* Only shows if a budget is set */}
+          <div className={slot("order-8")}>
+            <BudgetProgress
+              data={data.budgetProgress}
+              range={cycle}
+              daysLeft={cycle.isCurrent ? cycle.daysLeft : null}
+            />
+          </div>
 
-        <RecentTransactions transactions={data.recentTransactions || []} />
+        </div>
+
+        {/* Column 3: day by day and latest activity (a row of two on lg, a column on xl) */}
+        <div className="contents lg:col-span-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3.5 xl:col-span-1 xl:flex xl:flex-col">
+          <div className={slot("order-7")}>
+            <DailySpendingCard days={data.dailyData} />
+          </div>
+
+          <div className={slot("order-9")}>
+            <RecentTransactions transactions={data.recentTransactions || []} />
+          </div>
+        </div>
       </div>
     </div>
   );
