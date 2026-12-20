@@ -4,19 +4,49 @@ import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { todayWIB } from "@/lib/utils";
 import {
   addDays,
+  categoryKind,
   cycleLabel,
-  cycleShortLabel,
+  cycleLength,
+  cycleMonthLabel,
   cycleShortRange,
   daysBetween,
+  formatDateId,
   getCycleRange,
   isDateString,
   shiftCycle,
 } from "@/lib/cycle";
 
-type AmountRow = { type: string; amount: number | string };
+type CategoryRef = { name: string; icon?: string; color?: string; budget?: number | null };
+type TxRow = {
+  date?: string;
+  type: string;
+  amount: number | string;
+  category_id?: string | null;
+  // PostgREST returns a to-one relation as an object; typed loosely by the client
+  categories?: CategoryRef | CategoryRef[] | null;
+};
 
-const sumByType = (rows: AmountRow[], type: string) =>
-  rows.filter((t) => t.type === type).reduce((sum, t) => sum + Number(t.amount), 0);
+const categoryOf = (row: TxRow): CategoryRef | null =>
+  Array.isArray(row.categories) ? (row.categories[0] ?? null) : (row.categories ?? null);
+const isInvestment = (row: TxRow) => row.type === "expense" && categoryKind(categoryOf(row)?.name) === "investasi";
+
+// Shared definitions for every Beranda section:
+// income = all income (Balancing included); expense = expenses except Investasi (Balancing included);
+// investment = expenses in the Investasi category, shown separately.
+function flowTotals(rows: TxRow[]) {
+  let income = 0;
+  let expense = 0;
+  let investment = 0;
+  for (const row of rows) {
+    const amount = Number(row.amount);
+    if (row.type === "income") income += amount;
+    else if (row.type === "expense") {
+      if (isInvestment(row)) investment += amount;
+      else expense += amount;
+    }
+  }
+  return { income, expense, investment, net: income - expense - investment };
+}
 
 // The dashboard covers one payday cycle (28th to 27th), like the Siklus page and the budgets.
 // `date` is any day in that cycle, normally its start; omitted = the running cycle.
@@ -30,6 +60,7 @@ export async function getDashboardData(date?: string) {
   const today = todayWIB();
   const { start, end } = getCycleRange(isDateString(date) ? date : today);
   const currentStart = getCycleRange(today).start;
+  const isCurrent = start === currentStart;
 
   // Trend always covers the last 6 cycles up to the running one (not from the selected cycle)
   const trendStarts = Array.from({ length: 6 }, (_, i) => shiftCycle(currentStart, i - 5));
@@ -50,12 +81,12 @@ export async function getDashboardData(date?: string) {
       .eq("user_id", user.id)
       .order("date", { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(5),
+      .limit(3),
     Promise.all(
       trendStarts.map((trendStart) =>
         supabase
           .from("transactions")
-          .select("type, amount")
+          .select("type, amount, categories(name)")
           .eq("user_id", user.id)
           .gte("date", trendStart)
           .lte("date", getCycleRange(trendStart).end),
@@ -82,38 +113,39 @@ export async function getDashboardData(date?: string) {
   const investmentBalance = sumBalance((type) => type === "investment");
 
   // 2. Cycle totals
-  const cycleTransactions = cycleRes.data || [];
-  const cycleIncome = sumByType(cycleTransactions, "income");
-  const cycleExpense = sumByType(cycleTransactions, "expense");
+  const cycleTransactions = (cycleRes.data || []) as TxRow[];
+  const flow = flowTotals(cycleTransactions);
 
-  // 3. Spending by category, keyed by id (null id = uncategorised, shown as "Lainnya").
+  // 3. Spending per category, keyed by id (null id = uncategorised, shown as "Lainnya").
   // The id lets the dashboard link a category to its filtered transactions.
+  // Investasi is kept in the map (budgets may use it) but left out of the spending list.
   const categoryMap: Record<
     string,
-    { id: string | null; name: string; icon: string; color: string; total: number; budget: number | null }
+    { id: string | null; name: string; icon: string; color: string; total: number; isInvestment: boolean }
   > = {};
-  cycleTransactions
-    .filter((t) => t.type === "expense")
-    .forEach((t: any) => {
-      const key = t.category_id ?? "none";
-      if (!categoryMap[key]) {
-        categoryMap[key] = {
-          id: t.category_id ?? null,
-          name: t.categories?.name || "Lainnya",
-          icon: t.categories?.icon || "📦",
-          color: t.categories?.color || "#6B7280",
-          budget: t.categories?.budget || null,
-          total: 0,
-        };
-      }
-      categoryMap[key].total += Number(t.amount);
-    });
+  for (const t of cycleTransactions) {
+    if (t.type !== "expense") continue;
+    const key = t.category_id ?? "none";
+    const category = categoryOf(t);
+    if (!categoryMap[key]) {
+      categoryMap[key] = {
+        id: t.category_id ?? null,
+        name: category?.name || "Lainnya",
+        icon: category?.icon || "📦",
+        color: category?.color || "#6B7280",
+        total: 0,
+        isInvestment: isInvestment(t),
+      };
+    }
+    categoryMap[key].total += Number(t.amount);
+  }
 
   const spendingByCategory = Object.values(categoryMap)
+    .filter((c) => !c.isInvestment)
     .sort((a, b) => b.total - a.total)
-    .slice(0, 6); // Top 6 categories
+    .map(({ id, name, icon, total }) => ({ id, name, icon, total }));
 
-  // Budget progress covers every budgeted category, not only the top 6 by spending
+  // Budget progress covers every budgeted category
   const budgetProgress = (budgetCategoriesRes.data || []).map((c) => ({
     id: c.id as string,
     name: c.name,
@@ -123,27 +155,38 @@ export async function getDashboardData(date?: string) {
     total: categoryMap[c.id]?.total ?? 0,
   }));
 
-  // 4. Daily spending across the cycle (for line chart), 28th to 27th
-  const days = Array.from({ length: daysBetween(start, end) + 1 }, (_, i) => addDays(start, i));
-  const dailyData = days.map((dayStr) => {
-    const dayTransactions = cycleTransactions.filter((t) => t.date === dayStr);
-
+  // 4. Daily spending (Investasi excluded) for every day of the cycle (the calendar)
+  const totalDays = cycleLength(start);
+  const dailyTotals = new Map<string, number>();
+  for (const t of cycleTransactions) {
+    if (t.type !== "expense" || isInvestment(t) || !t.date) continue;
+    dailyTotals.set(t.date, (dailyTotals.get(t.date) ?? 0) + Number(t.amount));
+  }
+  const dailyData = Array.from({ length: totalDays }, (_, i) => {
+    const day = addDays(start, i);
     return {
-      date: dayStr.slice(8, 10),
-      fullDate: dayStr,
-      income: sumByType(dayTransactions, "income"),
-      expense: sumByType(dayTransactions, "expense"),
+      date: day,
+      day: Number(day.slice(8, 10)),
+      label: formatDateId(day, false),
+      expense: dailyTotals.get(day) ?? 0,
+      isPayday: i === 0,
+      isToday: day === today,
+      // Finished days only: today is still running and later days have not happened yet
+      isComplete: day < today,
     };
   });
 
   // 5. Cycle trend (last 6 cycles)
   const cycleTrend = trendStarts.map((trendStart, i) => {
-    const rows = trendResList[i].data || [];
+    const rows = (trendResList[i].data || []) as TxRow[];
     return {
-      month: cycleShortLabel(trendStart),
-      fullMonth: cycleLabel(trendStart),
-      income: sumByType(rows, "income"),
-      expense: sumByType(rows, "expense"),
+      start: trendStart,
+      month: cycleMonthLabel(trendStart),
+      fullLabel: cycleLabel(trendStart),
+      range: cycleShortRange(trendStart),
+      hasData: rows.length > 0,
+      selected: trendStart === start,
+      ...flowTotals(rows),
     };
   });
 
@@ -153,8 +196,10 @@ export async function getDashboardData(date?: string) {
     cashBalance,
     digitalBalance,
     investmentBalance,
-    cycleIncome,
-    cycleExpense,
+    cycleIncome: flow.income,
+    cycleExpense: flow.expense,
+    cycleInvestment: flow.investment,
+    cycleNet: flow.net,
     spendingByCategory,
     budgetProgress,
     dailyData,
@@ -165,7 +210,14 @@ export async function getDashboardData(date?: string) {
       end,
       label: cycleLabel(start),
       shortLabel: cycleShortRange(start),
-      isCurrent: start === currentStart,
+      isCurrent,
+      totalDays,
+      // Day of the cycle today is on (the whole cycle for a past one)
+      dayIndex: isCurrent ? daysBetween(start, today) + 1 : totalDays,
+      // Days until payday: today counts, payday itself does not
+      daysLeft: isCurrent ? daysBetween(today, addDays(end, 1)) : 0,
     },
   };
 }
+
+export type DashboardData = NonNullable<Awaited<ReturnType<typeof getDashboardData>>>;

@@ -36,6 +36,11 @@ export function isWeekend(dateStr: string): boolean {
 
 const DAYS_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
+/** Day of the week with Monday first: 0 = Senin ... 6 = Minggu. */
+export function weekdayMondayFirst(dateStr: string): number {
+  return (new Date(toUTC(dateStr)).getUTCDay() + 6) % 7;
+}
+
 export function dayNameId(dateStr: string): string {
   return DAYS_ID[new Date(toUTC(dateStr)).getUTCDay()];
 }
@@ -88,6 +93,19 @@ export function cycleShortRange(start: string): string {
 /** A plain "YYYY-MM-DD" string (shape only), e.g. a date read from a URL or a client. */
 export function isDateString(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/** Month of the cycle start, e.g. "Nov" for the cycle starting 28 Nov 2026. */
+export function cycleMonthLabel(start: string): string {
+  return MONTHS_ID[parse(start)[1] - 1];
+}
+
+export type CategoryKind = "investasi" | "balancing" | "tagihan" | "jajan";
+
+/** Same rule as get_cycle_stats (cycles.sql): the kind follows the category name. */
+export function categoryKind(name: string | null | undefined): CategoryKind {
+  const key = (name ?? "").trim().toLowerCase();
+  return key === "investasi" || key === "balancing" || key === "tagihan" ? key : "jajan";
 }
 
 /** Short label for chart axes, e.g. "Nov 26" for the cycle starting 28 Nov 2026. */

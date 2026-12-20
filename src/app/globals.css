@@ -14,6 +14,18 @@
 
 @theme inline {
   --color-background: var(--background);
+  /* Beranda money-flow colors: fill = bars/dots, *-fg = text on a card */
+  --color-flow-in: var(--flow-in);
+  --color-flow-in-fg: var(--flow-in-fg);
+  --color-flow-out: var(--flow-out);
+  --color-flow-out-fg: var(--flow-out-fg);
+  --color-flow-invest: var(--flow-invest);
+  --color-flow-invest-fg: var(--flow-invest-fg);
+  --color-flow-invest-soft: var(--flow-invest-soft);
+  --color-balance-cash: var(--balance-cash);
+  --color-balance-digital: var(--balance-digital);
+  --color-balance-digital-fg: var(--balance-digital-fg);
+  --color-bar-neutral: var(--bar-neutral);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, monospace;
@@ -64,6 +76,18 @@
   --series-5: #ee7fac;
   --series-6: #008a17;
   --series-other: #898989;
+  /* Money flow (light): text shades keep >= 4.5:1 on white cards */
+  --flow-in: #16a34a;
+  --flow-in-fg: #15803d;
+  --flow-out: #ef4444;
+  --flow-out-fg: #dc2626;
+  --flow-invest: #8b5cf6;
+  --flow-invest-fg: #6d28d9;
+  --flow-invest-soft: #ede9fe;
+  --balance-cash: #404040;
+  --balance-digital: #0ea5e9;
+  --balance-digital-fg: #0369a1;
+  --bar-neutral: #d4d4d4;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -106,6 +130,18 @@
   --series-5: #e24d8b;
   --series-6: #0aac23;
   --series-other: #898989;
+  /* Money flow (dark): values from the Beranda mockup */
+  --flow-in: #22c55e;
+  --flow-in-fg: #4ade80;
+  --flow-out: #f87171;
+  --flow-out-fg: #f87171;
+  --flow-invest: #a78bfa;
+  --flow-invest-fg: #c4b5fd;
+  --flow-invest-soft: #221b36;
+  --balance-cash: #fafafa;
+  --balance-digital: #38bdf8;
+  --balance-digital-fg: #7dd3fc;
+  --bar-neutral: #525252;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

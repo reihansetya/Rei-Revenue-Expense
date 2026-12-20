@@ -1,20 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { SummaryCards } from "@/components/dashboard/summary-cards";
-import { SpendingPieChart } from "@/components/dashboard/spending-pie-chart";
-import { MonthlyBarChart } from "@/components/dashboard/monthly-bar-chart";
-import { DailyTrendChart } from "@/components/dashboard/daily-trend-chart";
-import { RecentTransactions } from "@/components/dashboard/recent-transactions";
-import { BudgetProgress } from "@/components/dashboard/budget-progress";
+import { CycleNav } from "@/components/dashboard/cycle-nav";
+import { SafeToSpendHero, SafeToSpendHeroSkeleton } from "@/components/dashboard/safe-to-spend-hero";
 import { UpcomingBills } from "@/components/dashboard/upcoming-bills";
-import { SafeToSpend } from "@/components/dashboard/safe-to-spend";
-import { useDashboard } from "@/queries/dashboard";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { BalanceCard } from "@/components/dashboard/balance-card";
+import { CashFlowCard } from "@/components/dashboard/cash-flow-card";
+import { CategorySpendingCard } from "@/components/dashboard/category-spending-card";
+import { CycleTrendCard } from "@/components/dashboard/cycle-trend-card";
+import { DailySpendingCard } from "@/components/dashboard/daily-spending-card";
+import { BudgetProgress } from "@/components/dashboard/budget-progress";
+import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
+import { useDashboard } from "@/queries/dashboard";
+import { useSafeToSpend } from "@/queries/safe-to-spend";
 import { cn, todayWIB } from "@/lib/utils";
-import { EARLIEST_CYCLE_START, cycleLabel, getCycleRange, shiftCycle } from "@/lib/cycle";
+import { EARLIEST_CYCLE_START, getCycleRange, shiftCycle } from "@/lib/cycle";
 
 export default function DashboardPage() {
   // One payday cycle at a time (28th to 27th), same as the Siklus page and the budgets
@@ -23,14 +24,16 @@ export default function DashboardPage() {
 
   // isPlaceholderData: still showing the previous cycle while the selected one loads
   const { data, isLoading, isPlaceholderData, error } = useDashboard(cycleStart);
+  // Always about the running cycle
+  const { data: safe, isLoading: safeLoading } = useSafeToSpend();
 
   const canPrev = cycleStart > EARLIEST_CYCLE_START;
   const canNext = cycleStart < currentStart;
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-100">
-        <p className="text-red-500">Gagal memuat data: {error.message}</p>
+      <div className="flex min-h-100 items-center justify-center">
+        <p className="text-flow-out-fg">Gagal memuat data: {error.message}</p>
       </div>
     );
   }
@@ -39,84 +42,80 @@ export default function DashboardPage() {
     return <DashboardSkeleton />;
   }
 
+  const { cycle } = data;
+
   return (
-    <div className="flex flex-col gap-6">
-      {/* Header with Month Navigation */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Beranda</h1>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span>{cycleLabel(cycleStart)}</span>
-            {cycleStart === currentStart && (
-              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">Berjalan</span>
-            )}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="outline"
-            size="icon"
-            disabled={!canPrev}
-            onClick={() => setCycleStart((s) => shiftCycle(s, -1))}
-            aria-label="Siklus sebelumnya"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            disabled={!canNext}
-            onClick={() => setCycleStart((s) => shiftCycle(s, 1))}
-            aria-label="Siklus berikutnya"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-3.5">
+      <CycleNav
+        label={cycle.shortLabel}
+        isCurrent={cycle.isCurrent}
+        dayIndex={cycle.dayIndex}
+        totalDays={cycle.totalDays}
+        daysLeft={cycle.daysLeft}
+        canPrev={canPrev}
+        canNext={canNext}
+        onPrev={() => setCycleStart((s) => shiftCycle(s, -1))}
+        onNext={() => setCycleStart((s) => shiftCycle(s, 1))}
+      />
 
       <div
-        className={cn(
-          "flex flex-col gap-6 transition-opacity",
-          isPlaceholderData && "opacity-60 pointer-events-none",
-        )}
+        className={cn("flex flex-col gap-3.5 transition-opacity", isPlaceholderData && "pointer-events-none opacity-60")}
         aria-busy={isPlaceholderData}
       >
-
-        {/* Summary Cards */}
-        <SummaryCards
-          totalBalance={data.totalBalance}
-          walletBalance={data.walletBalance}
-          cashBalance={data.cashBalance}
-          digitalBalance={data.digitalBalance}
-          investmentBalance={data.investmentBalance}
-          cycleIncome={data.cycleIncome}
-          cycleExpense={data.cycleExpense}
-          periodLabel={data.cycle.shortLabel}
-        />
-
-        {/* Per-day spending room until payday */}
-        <SafeToSpend />
+        {/* Per-day spending room until payday: only meaningful for the running cycle */}
+        {cycle.isCurrent &&
+          (safeLoading || !safe ? (
+            <SafeToSpendHeroSkeleton />
+          ) : (
+            <SafeToSpendHero safe={safe} dayIndex={cycle.dayIndex} totalDays={cycle.totalDays} />
+          ))}
 
         {/* Overdue / due within 7 days (only shows if any) */}
         <UpcomingBills />
 
-        {/* Charts Row 1: Pie + Bar */}
-        <div className="grid gap-4 md:grid-cols-2">
-          <SpendingPieChart
-            data={data.spendingByCategory}
-            totalExpense={data.cycleExpense}
-            range={data.cycle}
-          />
-          <MonthlyBarChart data={data.cycleTrend} />
-        </div>
+        <BalanceCard
+          total={data.totalBalance}
+          cash={data.cashBalance}
+          digital={data.digitalBalance}
+          investment={data.investmentBalance}
+        />
 
-        {/* Budget Progress (Only shows if budget is set) */}
-        <BudgetProgress data={data.budgetProgress} range={data.cycle} />
+        <CashFlowCard
+          income={data.cycleIncome}
+          expense={data.cycleExpense}
+          investment={data.cycleInvestment}
+          net={data.cycleNet}
+          isCurrent={cycle.isCurrent}
+        />
 
-        {/* Charts Row 2: Line Chart */}
-        <DailyTrendChart data={data.dailyData} />
+        <CategorySpendingCard
+          data={data.spendingByCategory}
+          totalExpense={data.cycleExpense}
+          investment={data.cycleInvestment}
+          range={cycle}
+        />
 
-        {/* Recent Transactions */}
+        <CycleTrendCard
+          data={data.cycleTrend}
+          current={{
+            range: cycle.shortLabel,
+            income: data.cycleIncome,
+            expense: data.cycleExpense,
+            investment: data.cycleInvestment,
+            net: data.cycleNet,
+            isCurrent: cycle.isCurrent,
+          }}
+        />
+
+        <DailySpendingCard days={data.dailyData} />
+
+        {/* Only shows if a budget is set */}
+        <BudgetProgress
+          data={data.budgetProgress}
+          range={cycle}
+          daysLeft={cycle.isCurrent ? cycle.daysLeft : null}
+        />
+
         <RecentTransactions transactions={data.recentTransactions || []} />
       </div>
     </div>

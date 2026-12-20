@@ -29,8 +29,9 @@ export default async function TransactionsPage({
   const { category, month, from, to } = await searchParams;
   // ?from=&to= (a payday cycle from the dashboard) wins over ?month=
   const range = isDateString(from) && isDateString(to) && from <= to ? { from, to } : null;
-  // Opened from a dashboard category link: the list fetches that filter itself
-  const fromLink = !!category;
+  // Opened from a dashboard link (a category, or a day of the Beranda calendar):
+  // the list fetches that filter itself
+  const fromLink = !!category || !!range;
 
   const [accounts, categories, monthOptions, initialTransactions] = await Promise.all([
     getAccounts(),
@@ -45,12 +46,13 @@ export default async function TransactionsPage({
   ]);
 
   // Only the user's own categories are accepted from the URL
+  const validCategory = category && categories.some((c) => c.id === category) ? category : null;
   const initialFilters: FilterState | undefined =
-    category && categories.some((c) => c.id === category)
+    validCategory || range
       ? {
           search: "",
           type: "all",
-          categoryIds: [category],
+          categoryIds: validCategory ? [validCategory] : [],
           accountIds: [],
           ...(range
             ? { period: "custom", customStartDate: range.from, customEndDate: range.to }

@@ -2,6 +2,7 @@
 
 import { useHideNominal } from "@/components/providers/hide-nominal-provider";
 import { cn } from "@/lib/utils";
+import { MINUS, formatNumber, formatRupiah, formatShort, formatSignedMillions } from "@/lib/format";
 
 interface FormattedCurrencyProps {
   amount: number;
@@ -88,6 +89,43 @@ export function useFormattedCurrency(amount: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+type NominalFormat = "rupiah" | "short" | "rupiah-short" | "number" | "millions";
+
+const NOMINAL_FORMATTERS: Record<NominalFormat, (n: number) => string> = {
+  rupiah: formatRupiah, // Rp 6.841.312
+  short: formatShort, // 1,55jt
+  "rupiah-short": (n) => (n < 0 ? `${MINUS}Rp ${formatShort(-n)}` : `Rp ${formatShort(n)}`), // Rp 280rb
+  number: (n) => `${n < 0 ? MINUS : ""}${formatNumber(n)}`, // 6.841.312
+  millions: formatSignedMillions, // +1,9
+};
+
+interface NominalProps {
+  value: number;
+  format?: NominalFormat;
+  /** Prefix "+" for positive values (negatives always get "−") */
+  signed?: boolean;
+  className?: string;
+}
+
+/**
+ * Any money figure on the Beranda, masked in hide-nominal mode (sign kept, digits hidden).
+ */
+export function Nominal({ value, format = "rupiah", signed = false, className }: NominalProps) {
+  const { isHidden } = useHideNominal();
+  const sign = value < 0 ? MINUS : signed && value > 0 ? "+" : "";
+
+  let text: string;
+  if (isHidden) {
+    const dots = format === "short" || format === "rupiah-short" || format === "millions" ? "•••" : "••••••";
+    text = `${format !== "millions" ? sign : ""}${format.startsWith("rupiah") ? "Rp " : ""}${dots}`;
+  } else {
+    text = NOMINAL_FORMATTERS[format](value);
+    if (signed && value > 0 && format !== "millions") text = `+${text}`;
+  }
+
+  return <span className={cn("tabular-nums", className)}>{text}</span>;
 }
 
 /**

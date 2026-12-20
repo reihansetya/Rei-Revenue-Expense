@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { FormattedCurrency } from "@/components/ui/formatted-currency";
+import { Nominal } from "@/components/ui/formatted-currency";
 import { categoryTransactionsHref } from "@/lib/transactions";
+import { cn } from "@/lib/utils";
+import { BerandaCard } from "./beranda-card";
 
 interface BudgetProgressProps {
   data: {
@@ -15,10 +16,12 @@ interface BudgetProgressProps {
     budget: number | null;
   }[];
   range: { start: string; end: string }; // payday cycle, for the links to the category's transactions
+  /** Days until payday for the running cycle; null for a past cycle */
+  daysLeft: number | null;
 }
 
 // Budgets are per payday cycle (28th to 27th), same as the Telegram alerts and /budget
-export function BudgetProgress({ data, range }: BudgetProgressProps) {
+export function BudgetProgress({ data, range, daysLeft }: BudgetProgressProps) {
   const budgetData = data.filter((item) => item.budget && item.budget > 0);
 
   if (budgetData.length === 0) {
@@ -26,59 +29,55 @@ export function BudgetProgress({ data, range }: BudgetProgressProps) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Pantauan Anggaran</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-2">
-        {budgetData.map((item) => {
-          const budget = item.budget || Number.MAX_VALUE;
-          const percentage = Math.min((item.total / budget) * 100, 100);
+    <BerandaCard className="gap-2.5">
+      <h2 className="text-[15px] font-semibold">Anggaran</h2>
+      {budgetData.map((item) => {
+        const budget = item.budget || 0;
+        const percentage = Math.min((item.total / budget) * 100, 100);
+        const left = budget - item.total;
 
-          // Same thresholds as the Telegram budget alerts (80% / 100%)
-          let progressColor = item.color;
-          if (percentage >= 100) {
-            progressColor = "#EF4444"; // Red when over limit
-          } else if (percentage >= 80) {
-            progressColor = "#F59E0B"; // Amber when getting close
-          }
+        // Same thresholds as the Telegram budget alerts (80% / 100%)
+        const barColor =
+          percentage >= 100 ? "var(--flow-out)" : percentage >= 80 ? "var(--series-4)" : item.color;
 
-          // The whole row opens this category's transactions for the cycle
-          return (
-            <Link
-              key={item.id}
-              href={categoryTransactionsHref(item.id, range)}
-              className="-mx-2 space-y-2 rounded-md px-2 py-2 transition-colors hover:bg-muted"
+        // The whole row opens this category's transactions for the cycle
+        return (
+          <Link
+            key={item.id}
+            href={categoryTransactionsHref(item.id, range)}
+            className="-mx-2 flex flex-col gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted"
+          >
+            <div className="flex items-center justify-between gap-2 text-[13px]">
+              <span className="min-w-0 truncate">{item.name}</span>
+              <span className="shrink-0 text-foreground/80">
+                <Nominal value={item.total} /> / <Nominal value={budget} />
+              </span>
+            </div>
+            <div
+              className="h-2 w-full overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label={`Anggaran ${item.name}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(percentage)}
             >
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span>{item.icon}</span>
-                  <span className="font-medium truncate">{item.name}</span>
-                </div>
-                <div className="text-muted-foreground flex items-center gap-1 shrink-0">
-                  <FormattedCurrency amount={item.total} /> / <FormattedCurrency amount={item.budget || 0} />
-                </div>
-              </div>
-              <div
-                className="h-2 w-full overflow-hidden rounded-full bg-secondary"
-                role="progressbar"
-                aria-label={`Anggaran ${item.name}`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(percentage)}
-              >
-                <div
-                  className="h-full rounded-full transition-all"
-                  style={{ width: `${percentage}%`, backgroundColor: progressColor }}
-                />
-              </div>
-              {percentage >= 100 && (
-                <p className="text-xs text-red-500 font-medium">Anggaran sudah melebihi batas siklus ini.</p>
+              <div className="h-full rounded-full" style={{ width: `${percentage}%`, background: barColor }} />
+            </div>
+            <p className={cn("text-xs", left < 0 ? "font-medium text-flow-out-fg" : "text-muted-foreground")}>
+              {left < 0 ? (
+                <>
+                  Lewat <Nominal value={-left} /> dari anggaran
+                </>
+              ) : (
+                <>
+                  Sisa <Nominal value={left} />
+                  {daysLeft != null && ` untuk ${daysLeft} hari`}
+                </>
               )}
-            </Link>
-          );
-        })}
-      </CardContent>
-    </Card>
+            </p>
+          </Link>
+        );
+      })}
+    </BerandaCard>
   );
 }

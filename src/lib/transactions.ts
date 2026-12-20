@@ -9,3 +9,9 @@ export function categoryTransactionsHref(categoryId: string, range: { start: str
   const params = new URLSearchParams({ category: categoryId, from: range.start, to: range.end });
   return `/transactions?${params}`;
 }
+
+// Link from the Beranda calendar to the transactions list of one day ("yyyy-MM-dd")
+export function dayTransactionsHref(date: string) {
+  const params = new URLSearchParams({ from: date, to: date });
+  return `/transactions?${params}`;
+}

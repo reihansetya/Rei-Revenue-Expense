@@ -1,8 +1,9 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import Link from "next/link";
-import { format } from "date-fns";
-import { id as localeId } from "date-fns/locale";
-import { FormattedCurrency } from "@/components/ui/formatted-currency";
+"use client";
+
+import { Nominal } from "@/components/ui/formatted-currency";
+import { formatDateId } from "@/lib/cycle";
+import { cn } from "@/lib/utils";
+import { BerandaCard, BerandaCardHeader } from "./beranda-card";
 
 interface Transaction {
   id: string;
@@ -20,68 +21,42 @@ interface RecentTransactionsProps {
 
 export function RecentTransactions({ transactions }: RecentTransactionsProps) {
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-base">Transaksi Terbaru</CardTitle>
-        <Link
-          href="/transactions"
-          className="text-xs text-primary hover:underline"
-        >
-          Lihat semua
-        </Link>
-      </CardHeader>
-      <CardContent>
-        {transactions.length > 0 ? (
-          <div className="space-y-4">
-            {transactions.map((t) => (
-              <div key={t.id} className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-sm"
-                    style={{
-                      backgroundColor: t.categories
-                        ? `${t.categories.color}20`
-                        : t.type === "income"
-                        ? "#10B98120"
-                        : "#EF444420",
-                    }}
-                  >
-                    {t.categories?.icon ||
-                      (t.type === "income" ? "💰" : "💸")}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">
-                      {t.categories?.name ||
-                        (t.type === "income" ? "Pemasukan" : "Pengeluaran")}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {t.description || "Tidak ada catatan"}
-                      {t.accounts && ` · ${t.accounts.name}`}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {format(new Date(t.date), "dd MMM yyyy", {
-                        locale: localeId,
-                      })}
-                    </p>
-                  </div>
-                </div>
-                <FormattedCurrency
-                  amount={Number(t.amount)}
-                  showSign
-                  sign={t.type === "income" ? "+" : "-"}
-                  className={`text-sm font-semibold ${
-                    t.type === "income" ? "text-emerald-500" : "text-rose-500"
-                  }`}
-                />
+    <BerandaCard className="gap-1">
+      <div className="mb-1.5">
+        <BerandaCardHeader title="Transaksi terbaru" href="/transactions" linkLabel="Lihat semua" />
+      </div>
+      {transactions.length > 0 ? (
+        transactions.map((t) => {
+          const isIncome = t.type === "income";
+          const color = t.categories?.color ?? (isIncome ? "var(--flow-in)" : "var(--flow-out)");
+          const categoryName = t.categories?.name ?? (isIncome ? "Pemasukan" : "Pengeluaran");
+          const meta = [categoryName, t.accounts?.name, formatDateId(t.date, false)].filter(Boolean).join(" · ");
+          return (
+            <div key={t.id} className="flex items-center gap-3 py-2">
+              <div
+                aria-hidden
+                className="flex size-9 shrink-0 items-center justify-center rounded-[10px] text-base"
+                // Category colour tint behind the category's emoji icon
+                style={{ background: `color-mix(in oklab, ${color} 18%, transparent)` }}
+              >
+                {t.categories?.icon || (isIncome ? "💰" : "💸")}
               </div>
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-8 text-sm text-muted-foreground">
-            Belum ada transaksi
-          </div>
-        )}
-      </CardContent>
-    </Card>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{t.description || categoryName}</p>
+                <p className="truncate text-xs text-muted-foreground">{meta}</p>
+              </div>
+              <Nominal
+                value={isIncome ? Number(t.amount) : -Number(t.amount)}
+                format="number"
+                signed
+                className={cn("shrink-0 text-sm font-semibold", isIncome ? "text-flow-in-fg" : "text-flow-out-fg")}
+              />
+            </div>
+          );
+        })
+      ) : (
+        <p className="py-8 text-center text-sm text-muted-foreground">Belum ada transaksi</p>
+      )}
+    </BerandaCard>
   );
 }
