@@ -1,10 +1,5 @@
+import { sessionDraft } from "@/lib/session-draft";
 import type { EntryType } from "@/lib/wallet-order";
-
-// Unsaved add-form input, kept when the sheet closes with an amount filled in, so
-// closing by accident (backdrop tap, swipe) loses nothing and needs no "discard?" dialog.
-// sessionStorage: survives navigation and reloads in this tab, gone when the tab closes.
-
-const DRAFT_KEY = "transaction-form:draft";
 
 export interface TransactionDraft {
   type: EntryType;
@@ -15,27 +10,8 @@ export interface TransactionDraft {
   description: string;
 }
 
-export function readDraft(): TransactionDraft | null {
-  try {
-    const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
-    return draft && draft.amount > 0 ? draft : null;
-  } catch {
-    return null;
-  }
-}
+const store = sessionDraft<TransactionDraft>("transaction-form:draft", (d) => d.amount > 0);
 
-export function saveDraft(draft: TransactionDraft) {
-  try {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  } catch {
-    // ignore: storage unavailable
-  }
-}
-
-export function clearDraft() {
-  try {
-    sessionStorage.removeItem(DRAFT_KEY);
-  } catch {
-    // ignore: storage unavailable
-  }
-}
+export const readDraft = store.read;
+export const saveDraft = store.save;
+export const clearDraft = store.clear;

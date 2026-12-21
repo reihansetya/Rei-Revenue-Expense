@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import type { Transfer } from "@/types";
 import { getTransferType } from "@/lib/utils";
 import { parseGrams } from "@/lib/gold";
+import { summarizeTransfers, type TransferHistory } from "@/lib/transfer-routes";
 
 /**
  * Mengambil semua transfer milik user yang login
@@ -60,6 +61,29 @@ export async function getTransfers(filters?: {
   }
 
   return data || [];
+}
+
+/**
+ * Recent routes and when each wallet last sent/received a transfer, for the transfer form.
+ * The newest 100 transfers are plenty for a few route chips and the wallet order.
+ */
+export async function getTransferHistory(): Promise<TransferHistory | null> {
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+  if (!user) return null;
+
+  const { data, error } = await supabase
+    .from("transfers")
+    .select("from_account_id, to_account_id, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    console.error("Error fetching transfer history:", error);
+    return null;
+  }
+  return summarizeTransfers(data ?? []);
 }
 
 /**

@@ -2,13 +2,24 @@
 
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Check, ChevronRight, MoreHorizontal, Star, X } from "lucide-react";
-import { NumericFormat } from "react-number-format";
+import { Check, ChevronRight, MoreHorizontal, Star } from "lucide-react";
 import { toast } from "sonner";
-import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
+import {
+  AmountField,
+  DateField,
+  EntryDrawer,
+  NoteField,
+  SheetBody,
+  SheetFooter,
+  SheetHeader,
+  SheetPanel,
+  SidePanel,
+  type QuickAmount,
+} from "@/components/entry-form/fields";
+import { FieldLabel } from "@/components/entry-form/form-ui";
+import { WalletTile } from "@/components/entry-form/wallet-tile";
 import { Nominal } from "@/components/ui/formatted-currency";
 import { useIsDesktop } from "@/hooks/use-media-query";
-import { addDays } from "@/lib/cycle";
 import { MINUS, formatRupiah } from "@/lib/format";
 import type { FrequentTransaction } from "@/lib/transaction-habits";
 import { cn, todayWIB } from "@/lib/utils";
@@ -34,9 +45,7 @@ import type { Account, Category } from "@/types";
 import { clearDraft, readDraft, saveDraft } from "./draft";
 import { FavoritesList } from "./favorites-list";
 import { Kbd } from "@/components/ui/kbd";
-import { FieldLabel } from "./form-ui";
 import { WalletPicker } from "./wallet-picker";
-import { WalletTile } from "./wallet-tile";
 
 export interface TransactionFormSheetProps {
   open: boolean;
@@ -55,8 +64,7 @@ interface FormBodyHandle {
   requestClose: (reason: CloseReason) => boolean;
 }
 
-// Bottom sheet on phones (swipe down, backdrop, ×), side drawer on desktop (also Esc).
-// The form body mounts each time the drawer opens, so every opening starts fresh.
+// Bottom sheet on phones, side drawer on desktop (see EntryDrawer)
 export function TransactionFormSheet({
   open,
   onClose,
@@ -69,41 +77,31 @@ export function TransactionFormSheet({
   const bodyRef = useRef<FormBodyHandle>(null);
   const amountRef = useRef<HTMLInputElement>(null);
 
-  function handleOpenChange(next: boolean, details: { reason: CloseReason }) {
-    if (next) return;
-    if (bodyRef.current && !bodyRef.current.requestClose(details.reason)) return;
+  function handleCloseRequest(reason: CloseReason) {
+    if (bodyRef.current && !bodyRef.current.requestClose(reason)) return;
     onClose();
   }
 
   return (
-    <Drawer
+    <EntryDrawer
       open={open}
-      onOpenChange={handleOpenChange}
-      swipeDirection={isDesktop ? "right" : "down"}
+      isDesktop={isDesktop}
+      initialFocus={amountRef}
+      onCloseRequest={handleCloseRequest}
     >
-      <DrawerContent
-        initialFocus={amountRef}
-        overlayClassName="bg-black/55 supports-backdrop-filter:backdrop-blur-none md:bg-black/45"
-        className={cn(
-          "border-border/80 bg-popover",
-          "data-[swipe-direction=down]:rounded-t-3xl",
-          "data-[swipe-direction=right]:w-120 data-[swipe-direction=right]:max-w-full data-[swipe-direction=right]:rounded-none",
-        )}
-      >
-        <FormBody
-          // Another row opened while the last one is still animating out starts clean
-          key={transaction?.id ?? "new"}
-          ref={bodyRef}
-          amountRef={amountRef}
-          isDesktop={isDesktop}
-          onClose={onClose}
-          accounts={accounts}
-          categories={categories}
-          transaction={transaction}
-          onResumeDraft={onResumeDraft}
-        />
-      </DrawerContent>
-    </Drawer>
+      <FormBody
+        // Another row opened while the last one is still animating out starts clean
+        key={transaction?.id ?? "new"}
+        ref={bodyRef}
+        amountRef={amountRef}
+        isDesktop={isDesktop}
+        onClose={onClose}
+        accounts={accounts}
+        categories={categories}
+        transaction={transaction}
+        onResumeDraft={onResumeDraft}
+      />
+    </EntryDrawer>
   );
 }
 
@@ -136,7 +134,7 @@ function saveLastCategory(type: EntryType, categoryId: string) {
 
 // ─── Form body ───────────────────────────────────────────────────────────────
 
-const QUICK_AMOUNTS = [
+const QUICK_AMOUNTS: QuickAmount[] = [
   { label: "+5rb", aria: "Tambah 5 ribu", apply: (n: number) => n + 5_000 },
   { label: "+10rb", aria: "Tambah 10 ribu", apply: (n: number) => n + 10_000 },
   { label: "+50rb", aria: "Tambah 50 ribu", apply: (n: number) => n + 50_000 },
@@ -221,7 +219,6 @@ function FormBody({
   const submittingRef = useRef(false);
   const allWalletsRef = useRef<HTMLButtonElement>(null);
   const walletRowRef = useRef<HTMLDivElement>(null);
-  const dateInputRef = useRef<HTMLInputElement>(null);
 
   // Wallet order is read once per opening and then frozen: saving ("Simpan & catat lagi")
   // must not reshuffle the cards under the user's thumb. undefined = still loading.
@@ -270,8 +267,6 @@ function FormBody({
   }
 
   const today = todayWIB();
-  const yesterday = addDays(today, -1);
-  const isCustomDate = date !== today && date !== yesterday;
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
 
@@ -346,17 +341,6 @@ function FormBody({
     setAmount(favorite.amount);
     setDescription(favorite.description);
     setView("form");
-  }
-
-  function openDatePicker() {
-    const input = dateInputRef.current;
-    if (!input) return;
-    try {
-      input.showPicker();
-    } catch {
-      input.focus();
-      input.click();
-    }
   }
 
   function submit(addAnother: boolean) {
@@ -474,50 +458,13 @@ function FormBody({
   );
 
   const amountField = (
-    <div>
-      <FieldLabel htmlFor="amount">Jumlah</FieldLabel>
-      <div
-        className={cn(
-          "flex items-baseline gap-2 rounded-[14px] border-[1.5px] bg-background/60 px-3.5 py-2 transition-colors",
-          expense
-            ? "focus-within:border-rose-500 [&_input]:caret-rose-500"
-            : "focus-within:border-emerald-500 [&_input]:caret-emerald-500",
-        )}
-      >
-        <span className="text-[15px] font-bold text-muted-foreground" aria-hidden>
-          Rp
-        </span>
-        <NumericFormat
-          id="amount"
-          getInputRef={amountRef}
-          inputMode="numeric"
-          autoComplete="off"
-          thousandSeparator="."
-          decimalSeparator=","
-          decimalScale={0}
-          allowNegative={false}
-          placeholder="0"
-          value={amount > 0 ? amount : ""}
-          onValueChange={({ floatValue }) => setAmount(floatValue ?? 0)}
-          className="h-8.5 w-full min-w-0 bg-transparent text-[26px] leading-[1.3] font-extrabold tracking-[-0.6px] tabular-nums outline-none placeholder:text-muted-foreground/50"
-        />
-      </div>
-      <div className="mt-1.5 flex gap-1.5">
-        {QUICK_AMOUNTS.map((q) => (
-          <button
-            key={q.label}
-            type="button"
-            aria-label={q.aria}
-            // Keep focus (and the phone keyboard) on the amount
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={() => setAmount((n) => q.apply(n))}
-            className="h-8 flex-1 rounded-[9px] border bg-muted/50 text-xs font-semibold text-foreground/85 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {q.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <AmountField
+      inputRef={amountRef}
+      value={amount}
+      onChange={setAmount}
+      accent={expense ? "rose" : "emerald"}
+      quickAmounts={QUICK_AMOUNTS}
+    />
   );
 
   const walletLoading = snapshot === undefined && !keepChosen;
@@ -687,85 +634,13 @@ function FormBody({
     </div>
   );
 
-  const chipClass = (active: boolean) =>
-    cn(
-      "h-11 rounded-xl text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-10",
-      active
-        ? "border-[1.5px] border-foreground bg-foreground font-bold text-background"
-        : "border bg-muted/50 text-foreground/85 hover:bg-muted",
-    );
-
-  const dateField = (
-    <div className="min-w-0">
-      <FieldLabel id="date-label">Tanggal</FieldLabel>
-      <div role="group" aria-labelledby="date-label" className="flex gap-1.5">
-        <button
-          type="button"
-          aria-pressed={date === today}
-          onClick={() => setDate(today)}
-          className={cn(chipClass(date === today), "flex-1")}
-        >
-          Hari ini
-        </button>
-        <button
-          type="button"
-          aria-pressed={date === yesterday}
-          onClick={() => setDate(yesterday)}
-          className={cn(chipClass(date === yesterday), "flex-1")}
-        >
-          Kemarin
-        </button>
-        <button
-          type="button"
-          aria-pressed={isCustomDate}
-          aria-label={isCustomDate ? `Tanggal ${entryDateLabel(date, today)}, ganti` : "Pilih tanggal"}
-          onClick={openDatePicker}
-          className={cn(
-            chipClass(isCustomDate),
-            "flex items-center justify-center gap-1.5",
-            isDesktop && !isCustomDate ? "w-10 shrink-0" : "flex-[1.3] px-2",
-          )}
-        >
-          <CalendarDays
-            className={cn("size-3.75 shrink-0", !isCustomDate && "text-muted-foreground")}
-            aria-hidden
-          />
-          {(!isDesktop || isCustomDate) && (
-            <span className="truncate">
-              {isCustomDate ? entryDateLabel(date, today) : "Pilih tanggal"}
-            </span>
-          )}
-        </button>
-        <input
-          ref={dateInputRef}
-          type="date"
-          tabIndex={-1}
-          aria-hidden
-          value={date}
-          onChange={(e) => e.target.value && setDate(e.target.value)}
-          className="pointer-events-none absolute size-px opacity-0"
-        />
-      </div>
-    </div>
-  );
-
+  const dateField = <DateField value={date} onChange={setDate} isDesktop={isDesktop} />;
   const noteField = (
-    <div className="min-w-0">
-      <FieldLabel
-        htmlFor="description"
-        right={<span className="text-[11px] text-muted-foreground">opsional</span>}
-      >
-        Catatan
-      </FieldLabel>
-      <input
-        id="description"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        placeholder={isDesktop ? "Makan siang di kantor" : "Contoh: makan siang di kantor"}
-        autoComplete="off"
-        className="h-12 w-full rounded-xl border bg-muted/50 px-3.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/30 md:h-10 md:text-sm"
-      />
-    </div>
+    <NoteField
+      value={description}
+      onChange={setDescription}
+      placeholder={isDesktop ? "Makan siang di kantor" : "Contoh: makan siang di kantor"}
+    />
   );
 
   const summary = (
@@ -793,42 +668,13 @@ function FormBody({
   );
 
   const footer = (
-    <div
-      className={cn(
-        "flex shrink-0 flex-col gap-2.5 border-t bg-popover pt-3",
-        isDesktop ? "px-6 pb-5" : "px-4 pb-[calc(22px+env(safe-area-inset-bottom))]",
-      )}
-    >
-      {summary}
-      <div
-        className={cn(
-          "grid gap-2",
-          isEdit ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]",
-        )}
-      >
-        {!isEdit && (
-          <button
-            type="button"
-            disabled={isSaving}
-            onClick={() => submit(true)}
-            className="h-12.5 rounded-[14px] border text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 md:h-11.5"
-          >
-            Simpan & catat lagi
-          </button>
-        )}
-        <button
-          type="submit"
-          disabled={isSaving}
-          aria-keyshortcuts={isDesktop ? "Control+Enter" : undefined}
-          className="flex h-12.5 items-center justify-center gap-2 rounded-[14px] bg-foreground text-[15px] font-bold text-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover disabled:opacity-50 md:h-11.5"
-        >
-          {isSaving ? "Menyimpan..." : "Simpan"}
-          {isDesktop && !isSaving && (
-            <Kbd className="border-background/20 bg-background/10 text-background/70">Ctrl ↵</Kbd>
-          )}
-        </button>
-      </div>
-    </div>
+    <SheetFooter
+      isDesktop={isDesktop}
+      summary={summary}
+      isSaving={isSaving}
+      secondaryLabel={isEdit ? undefined : "Simpan & catat lagi"}
+      onSecondary={() => submit(true)}
+    />
   );
 
   // ─── Layout ────────────────────────────────────────────────────────────────
@@ -864,13 +710,9 @@ function FormBody({
   // Phones: the wallet/favorites list replaces the form inside the same (shorter) sheet
   if (!isDesktop && view !== "form") {
     return (
-      <div className="flex max-h-[69vh] min-h-0 flex-col">
-        <div aria-hidden className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/40" />
-        <DrawerTitle className="sr-only">
-          {view === "wallet" ? "Pilih dompet" : "Transaksi favorit"}
-        </DrawerTitle>
+      <SheetPanel title={view === "wallet" ? "Pilih dompet" : "Transaksi favorit"}>
         {view === "wallet" ? wallets("sheet") : favoritesPanel("sheet")}
-      </div>
+      </SheetPanel>
     );
   }
 
@@ -883,48 +725,22 @@ function FormBody({
       onKeyDown={handleKeyDown}
       className={cn("flex min-h-0 flex-col", isDesktop ? "h-full" : "max-h-[77vh]")}
     >
-      {!isDesktop && (
-        <div aria-hidden className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/40" />
-      )}
-      <div
-        className={cn(
-          "flex shrink-0 items-start justify-between gap-3",
-          isDesktop ? "px-6 pt-5 pb-3" : "px-4 pt-2 pb-1",
-        )}
-      >
-        <div className={cn("min-w-0", !isDesktop && "pt-2.5")}>
-          <DrawerTitle className="text-lg font-bold text-foreground">
-            {isEdit ? "Edit transaksi" : "Catat transaksi"}
-          </DrawerTitle>
-          {isDesktop && (
-            <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-              {!isEdit && (
-                <>
-                  <Kbd>N</Kbd> buka ·{" "}
-                </>
-              )}
-              <Kbd>Esc</Kbd> tutup · <Kbd>Ctrl ↵</Kbd> simpan
-            </p>
-          )}
-        </div>
-        <DrawerClose
-          aria-label="Tutup"
-          className={cn(
-            "flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isDesktop ? "size-10 rounded-xl border" : "-mr-1.5 size-11 rounded-full",
-          )}
-        >
-          <X className="size-5" aria-hidden />
-        </DrawerClose>
-      </div>
+      <SheetHeader
+        title={isEdit ? "Edit transaksi" : "Catat transaksi"}
+        isDesktop={isDesktop}
+        hints={
+          <>
+            {!isEdit && (
+              <>
+                <Kbd>N</Kbd> buka ·{" "}
+              </>
+            )}
+            <Kbd>Esc</Kbd> tutup · <Kbd>Ctrl ↵</Kbd> simpan
+          </>
+        }
+      />
 
-      <div
-        className={cn(
-          // shrink-0: in an overflowing flex column the fields would otherwise be squeezed
-          "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain *:shrink-0",
-          isDesktop ? "gap-5 px-6 pt-1 pb-6" : "gap-4 px-4 pt-1 pb-6",
-        )}
-      >
+      <SheetBody isDesktop={isDesktop}>
         <div className="flex gap-2">
           {typeToggle}
           {favoritesButton}
@@ -943,21 +759,18 @@ function FormBody({
             {noteField}
           </>
         )}
-      </div>
+      </SheetBody>
 
       {footer}
 
-      {/* Desktop: the wallet/favorites list floats beside the drawer, the form stays visible.
-          Absolute to the drawer popup (the nearest positioned box), so it isn't clipped */}
+      {/* Desktop: the wallet/favorites list floats beside the drawer, the form stays visible */}
       {isDesktop && view !== "form" && (
-        <div
-          role="dialog"
-          aria-label={view === "wallet" ? "Pilih dompet" : "Transaksi favorit"}
-          className="absolute right-[calc(100%+12px)] bottom-14 flex max-h-[calc(100dvh-7rem)] w-97.5 flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl shadow-black/40"
-          style={{ height: view === "wallet" ? 552 : undefined }}
+        <SidePanel
+          label={view === "wallet" ? "Pilih dompet" : "Transaksi favorit"}
+          height={view === "wallet" ? 552 : undefined}
         >
           {view === "wallet" ? wallets("palette") : favoritesPanel("palette")}
-        </div>
+        </SidePanel>
       )}
     </form>
   );
