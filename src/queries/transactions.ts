@@ -11,6 +11,7 @@ import {
   updateTransaction,
   deleteTransaction,
   getFavoriteTransactions,
+  getAccountLastUsed,
 } from "@/app/(dashboard)/transactions/actions";
 import { FilterState } from "@/app/(dashboard)/transactions/filter-bar";
 import { accountKeys } from "@/queries/accounts";
@@ -43,6 +44,20 @@ export function useFavoriteTransactions(enabled = true) {
     queryKey: ["favorite-transactions"],
     queryFn: () => getFavoriteTransactions(),
     staleTime: 30 * 60 * 1000,
+    enabled,
+  });
+}
+
+// When each wallet was last used, per type, for ordering the add form's wallet cards.
+// Own key outside ["accounts"] and ["transactions"], so saving doesn't refetch it mid-entry;
+// fetched fresh each time the form opens, and the form snapshots the first answer.
+export function useAccountLastUsed(enabled = true) {
+  return useQuery({
+    queryKey: ["account-last-used"],
+    queryFn: () => getAccountLastUsed(),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
     enabled,
   });
 }

@@ -1,43 +1,103 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { TransactionFormDialog } from "@/app/(dashboard)/transactions/transaction-form-dialog";
 import { useAccounts } from "@/queries/accounts";
 import { useCategories } from "@/queries/categories";
 
-// Floating "+" to record a transaction from any dashboard page.
-// Mobile: just above the bottom nav (which keeps Dompet in the center).
-export function QuickAddButton() {
-  const [open, setOpen] = useState(false);
+// One "Catat transaksi" drawer for the whole dashboard: the floating "+" on phones, the
+// sidebar button and the N key on desktop, the Transaksi page's add button and the
+// "Lanjutkan" on a saved draft all open this same drawer.
 
+interface QuickAddContextValue {
+  open: () => void;
+}
+
+const QuickAddContext = createContext<QuickAddContextValue | null>(null);
+
+export function useQuickAdd(): QuickAddContextValue {
+  const context = useContext(QuickAddContext);
+  if (!context) throw new Error("useQuickAdd must be used within QuickAddProvider");
+  return context;
+}
+
+// Typing in a field, or a key with a modifier, is never the shortcut
+function isTypingTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Catat transaksi"
-        className="fixed right-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] md:right-6 md:bottom-6 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-black/20 transition-transform hover:scale-105 active:scale-95"
-      >
-        <Plus className="h-6 w-6" />
-      </button>
-      {open && <QuickAddDialog onClose={() => setOpen(false)} />}
-    </>
+    target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
   );
 }
 
-// Mounted only while open, so accounts/categories are fetched on first use
-// and served from the React Query cache afterwards
-function QuickAddDialog({ onClose }: { onClose: () => void }) {
+export function QuickAddProvider({ children }: { children: React.ReactNode }) {
+  const [isOpen, setIsOpen] = useState(false);
+  // The form needs accounts/categories: fetched once it is first opened, then cached
+  const [used, setUsed] = useState(false);
+
+  function open() {
+    setUsed(true);
+    setIsOpen(true);
+  }
+
+  // N opens the form (desktop), unless another dialog is open or a field has focus
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key.toLowerCase() !== "n" || e.repeat) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (isTypingTarget(e.target)) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      setUsed(true);
+      setIsOpen(true);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <QuickAddContext.Provider value={{ open }}>
+      {children}
+      {used && <QuickAddDrawer open={isOpen} onClose={() => setIsOpen(false)} onResume={open} />}
+    </QuickAddContext.Provider>
+  );
+}
+
+function QuickAddDrawer({
+  open,
+  onClose,
+  onResume,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onResume: () => void;
+}) {
   const { data: accounts = [] } = useAccounts();
   const { data: categories = [] } = useCategories();
 
   return (
     <TransactionFormDialog
-      open
+      open={open}
       onClose={onClose}
       accounts={accounts}
       categories={categories}
+      onResumeDraft={onResume}
     />
+  );
+}
+
+// Floating "+" on phones, just above the bottom nav (which keeps Dompet in the center).
+// Desktop uses the sidebar button instead.
+export function QuickAddButton() {
+  const { open } = useQuickAdd();
+  return (
+    <button
+      type="button"
+      onClick={open}
+      aria-label="Catat transaksi"
+      className="fixed right-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-40 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-black/20 transition-transform hover:scale-105 active:scale-95 md:hidden"
+    >
+      <Plus className="h-6 w-6" />
+    </button>
   );
 }

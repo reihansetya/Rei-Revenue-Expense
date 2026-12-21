@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Trash2, ReceiptText } from "lucide-react";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
 import { TransactionFormDialog } from "./transaction-form-dialog";
+import { useQuickAdd } from "@/components/layout/quick-add-button";
 import { FilterBar, FilterState } from "./filter-bar";
 import { TransactionsListSkeleton } from "./transactions-skeleton";
 import { format, parseISO, subDays } from "date-fns";
@@ -152,10 +153,12 @@ export function TransactionsList({
   // Set when opened from a dashboard category link; otherwise DEFAULT_FILTERS
   initialFilters?: FilterState;
 }) {
-  const [dialogOpen, setDialogOpen] = useState(false);
+  // Adding goes through the shared quick-add drawer (drafts, wallet order, N shortcut)
+  const quickAdd = useQuickAdd();
   const [exporting, setExporting] = useState(false);
   const [editingTransaction, setEditingTransaction] =
     useState<TransactionWithRelations | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [currentFilters, setCurrentFilters] = useState<FilterState>(
     initialFilters ?? DEFAULT_FILTERS,
   );
@@ -278,7 +281,7 @@ export function TransactionsList({
         monthOptions={monthOptions}
         initialFilters={currentFilters}
         onFilterChange={handleFilterChange}
-        onAddClick={() => setDialogOpen(true)}
+        onAddClick={quickAdd.open}
         onExportClick={handleExport}
         exporting={exporting}
       />
@@ -319,7 +322,10 @@ export function TransactionsList({
                 <TransactionRow
                   key={transaction.id}
                   transaction={transaction}
-                  onEdit={() => setEditingTransaction(transaction)}
+                  onEdit={() => {
+                    setEditingTransaction(transaction);
+                    setEditOpen(true);
+                  }}
                   onDelete={() => handleDelete(transaction.id)}
                 />
               ))}
@@ -354,18 +360,11 @@ export function TransactionsList({
         </div>
       )}
 
-      <TransactionFormDialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        accounts={accounts}
-        categories={categories}
-      />
-
+      {/* Stays mounted with the last edited row so the drawer can animate out */}
       {editingTransaction && (
         <TransactionFormDialog
-          key={editingTransaction.id}
-          open
-          onClose={() => setEditingTransaction(null)}
+          open={editOpen}
+          onClose={() => setEditOpen(false)}
           accounts={accounts}
           categories={categories}
           transaction={editingTransaction}

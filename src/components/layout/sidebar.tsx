@@ -14,8 +14,11 @@ import {
   TrendingUp,
   CalendarClock,
   CalendarRange,
+  Plus,
 } from "lucide-react";
 import { PWAManualInstall } from "../pwa-manual-install";
+import { useQuickAdd } from "./quick-add-button";
+import { Kbd } from "@/components/ui/kbd";
 
 const navigation = [
   { name: "Beranda", href: "/", icon: Home },
@@ -31,6 +34,7 @@ const navigation = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const quickAdd = useQuickAdd();
 
   return (
     <div className="hidden border-r bg-muted/20 md:block w-64 h-screen shrink-0 sticky top-0">
@@ -42,6 +46,21 @@ export function Sidebar() {
           </Link>
         </div>
         <div className="flex-1 overflow-auto py-2">
+          {/* Opens the shared "Catat transaksi" drawer; N does the same from anywhere */}
+          <div className="px-2 pb-2 lg:px-4">
+            <button
+              type="button"
+              onClick={quickAdd.open}
+              aria-keyshortcuts="N"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              Catat transaksi
+              <Kbd className="border-primary-foreground/25 bg-primary-foreground/10 text-primary-foreground/70">
+                N
+              </Kbd>
+            </button>
+          </div>
           <nav className="grid items-start px-2 text-sm font-medium lg:px-4">
             {navigation.map((item) => {
               const isActive = pathname === item.href;
