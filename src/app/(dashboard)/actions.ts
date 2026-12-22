@@ -5,16 +5,19 @@ import { todayWIB } from "@/lib/utils";
 import {
   addDays,
   categoryKind,
+  cycleEnd,
   cycleLabel,
   cycleLength,
   cycleMonthLabel,
   cycleShortRange,
   daysBetween,
+  earliestCycleStart,
   formatDateId,
   getCycleRange,
   isDateString,
   shiftCycle,
 } from "@/lib/cycle";
+import { loadPayday } from "@/lib/payday";
 
 type CategoryRef = { name: string; icon?: string; color?: string; budget?: number | null };
 type TxRow = {
@@ -48,7 +51,7 @@ function flowTotals(rows: TxRow[]) {
   return { income, expense, investment, net: income - expense - investment };
 }
 
-// The dashboard covers one payday cycle (28th to 27th), like the Siklus page and the budgets.
+// The dashboard covers one payday cycle, like the Siklus page and the budgets.
 // `date` is any day in that cycle, normally its start; omitted = the running cycle.
 export async function getDashboardData(date?: string) {
   const supabase = await createClient();
@@ -58,8 +61,9 @@ export async function getDashboardData(date?: string) {
 
   // WIB calendar: the server runs in UTC
   const today = todayWIB();
-  const { start, end } = getCycleRange(isDateString(date) ? date : today);
-  const currentStart = getCycleRange(today).start;
+  const payday = await loadPayday(supabase, user.id);
+  const { start, end } = getCycleRange(isDateString(date) ? date : today, payday);
+  const currentStart = getCycleRange(today, payday).start;
   const isCurrent = start === currentStart;
 
   // Trend always covers the last 6 cycles up to the running one (not from the selected cycle)
@@ -89,7 +93,7 @@ export async function getDashboardData(date?: string) {
           .select("type, amount, categories(name)")
           .eq("user_id", user.id)
           .gte("date", trendStart)
-          .lte("date", getCycleRange(trendStart).end),
+          .lte("date", cycleEnd(trendStart)),
       ),
     ),
     supabase
@@ -211,6 +215,9 @@ export async function getDashboardData(date?: string) {
       label: cycleLabel(start),
       shortLabel: cycleShortRange(start),
       isCurrent,
+      // Bounds for the prev/next buttons
+      currentStart,
+      earliestStart: earliestCycleStart(payday),
       totalDays,
       // Day of the cycle today is on (the whole cycle for a past one)
       dayIndex: isCurrent ? daysBetween(start, today) + 1 : totalDays,

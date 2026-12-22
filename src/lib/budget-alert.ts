@@ -2,14 +2,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatRupiah } from "./telegram/utils";
 import { todayWIB } from "./utils";
 import { cycleShortRange, getCycleRange } from "./cycle";
+import { loadPayday } from "./payday";
 
 // Highest first: a single expense that jumps past several thresholds sends one alert
 const ALERT_THRESHOLDS = [100, 80];
 
-// Budgets run per payday cycle (28th to 27th), like the dashboard and the Siklus page.
+// Budgets run per payday cycle, like the dashboard and the Siklus page.
 // Payday cycle of a YYYY-MM-DD date: first/last day and a label like "siklus 28 Nov – 27 Des"
-function cycleOf(date: string) {
-  const { start, end } = getCycleRange(date);
+function cycleOf(date: string, payday: number) {
+  const { start, end } = getCycleRange(date, payday);
   return { start, end, label: `siklus ${cycleShortRange(start)}` };
 }
 
@@ -24,7 +25,10 @@ export async function getBudgetAlert(
   params: { userId: string; categoryId: string; date: string; amount: number },
 ): Promise<string | null> {
   const { userId, categoryId, date, amount } = params;
-  const period = cycleOf(date);
+  // The expense is already saved: failing to read the payday only skips the alert
+  const payday = await loadPayday(supabase, userId).catch(() => null);
+  if (payday === null) return null;
+  const period = cycleOf(date, payday);
 
   const [{ data: category }, { data: rows }] = await Promise.all([
     supabase
@@ -78,7 +82,7 @@ export async function getBudgetStatus(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<string | null> {
-  const period = cycleOf(todayWIB());
+  const period = cycleOf(todayWIB(), await loadPayday(supabase, userId));
 
   const { data: categories } = await supabase
     .from("categories")

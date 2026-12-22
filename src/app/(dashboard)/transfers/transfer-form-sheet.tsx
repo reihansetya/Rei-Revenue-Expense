@@ -1,7 +1,7 @@
 "use client";
 
 import { useImperativeHandle, useRef, useState } from "react";
-import { ArrowRight, ArrowUpDown, ChevronRight, Plus, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowUpDown, ChevronRight, Plus, TrendingDown, TrendingUp } from "lucide-react";
 import { NumericFormat } from "react-number-format";
 import { toast } from "sonner";
 import {
@@ -26,12 +26,9 @@ import { formatRupiah } from "@/lib/format";
 import { GOLD_BRANDS } from "@/lib/gold";
 import { sessionDraft } from "@/lib/session-draft";
 import {
-  ROUTE_CHIP_COUNT,
-  availableRoutes,
   defaultTransferRoute,
   groupTransferWallets,
   type TransferHistory,
-  type TransferRoute,
 } from "@/lib/transfer-routes";
 import { cn, getTransferType, todayWIB } from "@/lib/utils";
 import { entryDateLabel, type LastUsedMap } from "@/lib/wallet-order";
@@ -141,7 +138,7 @@ function FormBody({
   const fromCardRef = useRef<HTMLButtonElement>(null);
   const toCardRef = useRef<HTMLButtonElement>(null);
 
-  // Routes and wallet order are read once per opening and then frozen, so "Simpan & transfer
+  // Default route and wallet order are read once per opening and then frozen, so "Simpan & transfer
   // lagi" doesn't reshuffle them. undefined = still loading.
   const historyQuery = useTransferHistory();
   const [snapshot, setSnapshot] = useState<TransferHistory | null | undefined>(undefined);
@@ -157,7 +154,6 @@ function FormBody({
 
   const from = accounts.find((a) => a.id === fromId);
   const to = toId !== fromId ? accounts.find((a) => a.id === toId) : undefined;
-  const routes = availableRoutes(snapshot?.routes ?? [], accounts).slice(0, ROUTE_CHIP_COUNT);
 
   const balance = from ? Number(from.balance) : 0;
   const remaining = balance - amount;
@@ -220,12 +216,6 @@ function FormBody({
     closePanel("to");
   }
 
-  function pickRoute(route: TransferRoute) {
-    setFromId(route.fromId);
-    setToId(route.toId);
-    setTouched(true);
-  }
-
   function swap() {
     setFromId(toId);
     setToId(fromId);
@@ -286,67 +276,9 @@ function FormBody({
       submit(false);
       return;
     }
-    // Alt+1..3 picks a recent route (e.code: Option+digit types a symbol on a Mac)
-    const digit = /^Digit([1-3])$/.exec(e.code);
-    if (e.altKey && digit) {
-      const route = routes[Number(digit[1]) - 1];
-      if (route) {
-        e.preventDefault();
-        pickRoute(route);
-      }
-    }
   }
 
   // ─── Pieces ────────────────────────────────────────────────────────────────
-
-  const byId = (id: string) => accounts.find((a) => a.id === id)!;
-
-  const routeField = routes.length > 0 && (
-    <div>
-      <FieldLabel id="routes-label" right={isDesktop && <Kbd>Alt 1–3</Kbd>}>
-        Rute terakhir
-      </FieldLabel>
-      <div
-        role="group"
-        aria-labelledby="routes-label"
-        className={cn(
-          "flex gap-2",
-          // Desktop wraps (no swipe there); phones scroll sideways
-          isDesktop
-            ? "flex-wrap"
-            : "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-        )}
-      >
-        {routes.map((route, i) => {
-          const a = byId(route.fromId);
-          const b = byId(route.toId);
-          const active = route.fromId === fromId && route.toId === to?.id;
-          return (
-            <button
-              key={`${route.fromId}>${route.toId}`}
-              type="button"
-              aria-pressed={active}
-              aria-label={`Rute ${a.name} ke ${b.name}`}
-              aria-keyshortcuts={isDesktop ? `Alt+${i + 1}` : undefined}
-              onClick={() => pickRoute(route)}
-              className={cn(
-                "flex h-11 max-w-60 shrink-0 items-center gap-1.5 rounded-xl border-[1.5px] px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-10",
-                active
-                  ? "border-sky-500 bg-sky-500/12 font-semibold"
-                  : "border-border bg-muted/50 font-medium text-foreground/85 hover:bg-muted",
-              )}
-            >
-              <WalletTile account={a} className="size-5.5 shrink-0 rounded-md text-[8px]" />
-              <span className="min-w-0 truncate">{a.name}</span>
-              <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <WalletTile account={b} className="size-5.5 shrink-0 rounded-md text-[8px]" />
-              <span className="min-w-0 truncate">{b.name}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
 
   const amountField = (
     <AmountField
@@ -600,7 +532,6 @@ function FormBody({
       />
 
       <SheetBody isDesktop={isDesktop}>
-        {routeField}
         {amountField}
         {walletField}
         {goldField}

@@ -1,7 +1,10 @@
 "use server";
 
 import { randomBytes } from "crypto";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isValidPayday } from "@/lib/cycle";
+import { loadPayday } from "@/lib/payday";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 
 const LINK_TOKEN_TTL_MS = 10 * 60 * 1000;
@@ -54,6 +57,30 @@ export async function changePassword(
     };
   }
 
+  return { success: true };
+}
+
+export async function getPayday(): Promise<number> {
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+  if (!user) throw new Error("Sesi berakhir, silakan masuk lagi");
+  return loadPayday(supabase, user.id);
+}
+
+export async function savePayday(payday: number): Promise<{ success: boolean; error?: string }> {
+  if (!isValidPayday(payday)) return { success: false, error: "Tanggal gajian tidak valid" };
+
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+  if (!user) return { success: false, error: "Sesi berakhir, silakan masuk lagi" };
+
+  const { error } = await supabase.from("profiles").update({ payday }).eq("user_id", user.id);
+  if (error) {
+    console.error("savePayday failed:", error);
+    return { success: false, error: "Gagal menyimpan tanggal gajian" };
+  }
+
+  revalidatePath("/settings");
   return { success: true };
 }
 

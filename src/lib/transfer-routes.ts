@@ -23,9 +23,6 @@ export interface TransferHistory {
   lastUsed: { from: LastUsedMap; to: LastUsedMap };
 }
 
-/** Route chips shown above the amount */
-export const ROUTE_CHIP_COUNT = 3;
-
 const iso = (t: string) => new Date(t).toISOString();
 
 export function summarizeTransfers(rows: TransferRow[]): TransferHistory {

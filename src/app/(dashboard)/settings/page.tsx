@@ -3,12 +3,10 @@ import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
-import Link from "next/link";
-import { PAYDAY } from "@/lib/cycle";
-import { cn } from "@/lib/utils";
+import { loadPayday } from "@/lib/payday";
 import { createTelegramLink } from "./actions";
 import { ChangePasswordForm } from "./change-password-form";
+import { PaydaySetting } from "./payday-setting";
 
 export default async function SettingsPage({
   searchParams,
@@ -23,11 +21,10 @@ export default async function SettingsPage({
   }
 
   // Fetch profile untuk cek telegram_id
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("telegram_id, full_name")
-    .eq("user_id", user.id)
-    .single();
+  const [{ data: profile }, payday] = await Promise.all([
+    supabase.from("profiles").select("telegram_id, full_name").eq("user_id", user.id).single(),
+    loadPayday(supabase, user.id),
+  ]);
 
   const { error } = await searchParams;
 
@@ -65,22 +62,8 @@ export default async function SettingsPage({
           <CardHeader>
             <CardTitle className="text-base">Siklus gajian</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-medium">Gajian tiap tanggal {PAYDAY}</p>
-                <p className="text-xs text-muted-foreground">
-                  Satu siklus: tanggal {PAYDAY} sampai {PAYDAY - 1} bulan berikutnya. Dipakai di
-                  halaman Siklus dan &quot;Aman dibelanjakan&quot; di Beranda.
-                </p>
-              </div>
-              <Link
-                href="/cycles"
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 max-md:h-10")}
-              >
-                Lihat siklus
-              </Link>
-            </div>
+          <CardContent className="space-y-2">
+            <PaydaySetting initialPayday={payday} />
           </CardContent>
         </Card>
 

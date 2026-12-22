@@ -8,13 +8,13 @@ import { DEFAULT_DAILY_TARGETS, type DailyTargets } from "@/lib/cycle";
 
 export const cycleKeys = {
   all: ["cycles"] as const,
-  byStart: (start: string) => ["cycles", start] as const,
+  byStart: (start?: string) => ["cycles", start ?? "current"] as const,
   dailyTargets: ["daily-targets"] as const,
 };
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 
-export function useCycle(start: string) {
+export function useCycle(start?: string) {
   return useQuery({
     queryKey: cycleKeys.byStart(start),
     queryFn: async () => {

@@ -14,21 +14,18 @@ import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
 import { useDashboard } from "@/queries/dashboard";
 import { useSafeToSpend } from "@/queries/safe-to-spend";
-import { cn, todayWIB } from "@/lib/utils";
-import { EARLIEST_CYCLE_START, getCycleRange, shiftCycle } from "@/lib/cycle";
+import { cn } from "@/lib/utils";
+import { shiftCycle } from "@/lib/cycle";
 
 export default function DashboardPage() {
-  // One payday cycle at a time (28th to 27th), same as the Siklus page and the budgets
-  const [currentStart] = useState(() => getCycleRange(todayWIB()).start);
-  const [cycleStart, setCycleStart] = useState(currentStart);
+  // One payday cycle at a time, same as the Siklus page and the budgets.
+  // undefined = the running cycle: the server knows the user's payday
+  const [cycleStart, setCycleStart] = useState<string>();
 
   // isPlaceholderData: still showing the previous cycle while the selected one loads
   const { data, isLoading, isPlaceholderData, error } = useDashboard(cycleStart);
   // Always about the running cycle
   const { data: safe, isLoading: safeLoading } = useSafeToSpend();
-
-  const canPrev = cycleStart > EARLIEST_CYCLE_START;
-  const canNext = cycleStart < currentStart;
 
   if (error) {
     return (
@@ -43,6 +40,9 @@ export default function DashboardPage() {
   }
 
   const { cycle } = data;
+  // The chosen cycle, also while its data is still loading
+  const selected = cycleStart ?? cycle.currentStart;
+  const goTo = (start: string) => setCycleStart(start === cycle.currentStart ? undefined : start);
 
   // Phones: one column in mobile order (order-*). The three column wrappers are display:contents
   // below lg, so their cards join that single column and the order-* values sort them.
@@ -61,10 +61,10 @@ export default function DashboardPage() {
           dayIndex={cycle.dayIndex}
           totalDays={cycle.totalDays}
           daysLeft={cycle.daysLeft}
-          canPrev={canPrev}
-          canNext={canNext}
-          onPrev={() => setCycleStart((s) => shiftCycle(s, -1))}
-          onNext={() => setCycleStart((s) => shiftCycle(s, 1))}
+          canPrev={selected > cycle.earliestStart}
+          canNext={selected < cycle.currentStart}
+          onPrev={() => goTo(shiftCycle(selected, -1))}
+          onNext={() => goTo(shiftCycle(selected, 1))}
         />
       </div>
 

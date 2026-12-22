@@ -13,6 +13,8 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { NumericFormat } from "react-number-format";
+import { paydayRangeText } from "@/lib/cycle";
+import { usePayday } from "@/queries/payday";
 
 const CATEGORY_ICONS = [
   "🍔",
@@ -62,6 +64,7 @@ export function CategoryFormDialog({
   title,
   defaultValues,
 }: CategoryFormDialogProps) {
+  const { data: payday } = usePayday();
   const [loading, setLoading] = useState(false);
   const [selectedIcon, setSelectedIcon] = useState(defaultValues?.icon || "📦");
   const [selectedColor, setSelectedColor] = useState(
@@ -134,7 +137,10 @@ export function CategoryFormDialog({
                 allowNegative={false}
                 defaultValue={defaultValues?.budget ?? undefined}
               />
-              <p className="text-xs text-muted-foreground">Isi untuk memantau batas pengeluaran kategori ini per siklus gajian (tanggal 28 sampai 27).</p>
+              <p className="text-xs text-muted-foreground">
+                Isi untuk memantau batas pengeluaran kategori ini per siklus gajian
+                {payday ? ` (${paydayRangeText(payday)})` : ""}.
+              </p>
             </div>
           )}
 

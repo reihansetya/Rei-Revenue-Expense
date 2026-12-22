@@ -5,15 +5,19 @@ import { todayWIB } from "@/lib/utils";
 import {
   DATA_START,
   addDays,
+  cycleEnd,
   cycleLabel,
   cycleLength,
   cycleShortLabel,
   daysBetween,
+  earliestCycleStart,
   getCycleRange,
+  isDateString,
   isPartialCycle,
   shiftCycle,
   type DailyTargets,
 } from "@/lib/cycle";
+import { loadPayday } from "@/lib/payday";
 
 type Num = number | string; // Postgres numeric may arrive as a string
 
@@ -97,14 +101,17 @@ function compareByName(cur: { name: string; total: Num }[], prev: { name: string
     .sort((a, b) => b.total - a.total);
 }
 
+// `date` is any day in the cycle, normally its start; omitted = the running cycle
 export async function getCycleData(
-  cycleStart: string,
+  date?: string,
 ): Promise<{ data: CycleData } | { error: string }> {
-  if (!/^\d{4}-\d{2}-28$/.test(cycleStart)) return { error: "Siklus tidak valid" };
-
   const supabase = await createClient();
   const user = await getAuthUser(supabase);
   if (!user) return { error: "Sesi berakhir, silakan login kembali" };
+
+  const today = todayWIB();
+  const payday = await loadPayday(supabase, user.id);
+  const cycleStart = getCycleRange(isDateString(date) ? date : today, payday).start;
 
   const { data, error } = await supabase.rpc("get_cycle_stats", { p_start: cycleStart });
   if (error) {
@@ -112,14 +119,14 @@ export async function getCycleData(
     return { error: "Gagal memuat data siklus. Pastikan migrasi cycles.sql sudah dijalankan." };
   }
 
-  return { data: buildCycleData(cycleStart, data as CycleStatsRpc, todayWIB()) };
+  return { data: buildCycleData(cycleStart, data as CycleStatsRpc, today, payday) };
 }
 
-function buildCycleData(start: string, stats: CycleStatsRpc, today: string) {
-  const { end } = getCycleRange(start);
+function buildCycleData(start: string, stats: CycleStatsRpc, today: string, payday: number) {
+  const end = cycleEnd(start);
   const prevStart = shiftCycle(start, -1);
   const totalDays = cycleLength(start);
-  const currentStart = getCycleRange(today).start;
+  const currentStart = getCycleRange(today, payday).start;
   const isCurrent = start === currentStart;
   const dayIndex = isCurrent ? daysBetween(start, today) + 1 : totalDays;
 
@@ -193,6 +200,9 @@ function buildCycleData(start: string, stats: CycleStatsRpc, today: string) {
       label: cycleLabel(start),
       partial: isPartialCycle(start),
       isCurrent,
+      // Bounds for the prev/next buttons
+      currentStart,
+      earliestStart: earliestCycleStart(payday),
       isFuture: start > currentStart,
       dayIndex,
       totalDays,

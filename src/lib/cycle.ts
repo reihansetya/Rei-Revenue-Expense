@@ -1,9 +1,10 @@
-// Payday cycle helpers. A cycle runs from the 28th of one month to the 27th of the next (inclusive).
+// Payday cycle helpers. A cycle runs from payday to the day before the next payday (inclusive).
+// Payday is set per user (profiles.payday); a cycle start carries it as its day of the month.
 // Everything works on plain "YYYY-MM-DD" strings on the WIB calendar, never on UTC timestamps.
 
-export const PAYDAY = 28; // every month has a 28th, so cycle starts never need clamping
+export const DEFAULT_PAYDAY = 28;
+export const MAX_PAYDAY = 28; // every month has a 28th, so cycle starts never need clamping
 export const DATA_START = "2026-03-14"; // first recorded transaction
-export const EARLIEST_CYCLE_START = "2026-02-28"; // cycle containing DATA_START (partial)
 // Default daily jajan targets; the user can override them on the /cycles page (stored on the profile)
 export const DEFAULT_DAILY_TARGETS = { weekday: 100_000, weekend: 100_000 };
 export type DailyTargets = typeof DEFAULT_DAILY_TARGETS;
@@ -53,23 +54,44 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((toUTC(to) - toUTC(from)) / 86_400_000);
 }
 
-/** Cycle that contains the given date. */
-export function getCycleRange(dateStr: string): { start: string; end: string } {
+export function isValidPayday(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_PAYDAY;
+}
+
+/** Cycle that contains the given date, for a user paid on day `payday` of the month. */
+export function getCycleRange(dateStr: string, payday: number): { start: string; end: string } {
   const [y, m, d] = parse(dateStr);
-  const [sy, sm] = d >= PAYDAY ? [y, m] : ymShift(y, m, -1);
-  const [ey, em] = ymShift(sy, sm, 1);
-  return { start: `${sy}-${pad(sm)}-${pad(PAYDAY)}`, end: `${ey}-${pad(em)}-${pad(PAYDAY - 1)}` };
+  const [sy, sm] = d >= payday ? [y, m] : ymShift(y, m, -1);
+  const start = `${sy}-${pad(sm)}-${pad(payday)}`;
+  return { start, end: cycleEnd(start) };
+}
+
+/** Last day of the cycle: the day before the next payday. */
+export function cycleEnd(start: string): string {
+  return addDays(shiftCycle(start, 1), -1);
+}
+
+/** Start of the cycle containing the first recorded transaction. */
+export function earliestCycleStart(payday: number): string {
+  return getCycleRange(DATA_START, payday).start;
+}
+
+/** "tanggal 28 sampai 27 bulan berikutnya", for help texts. */
+export function paydayRangeText(payday: number): string {
+  return payday === 1
+    ? "tanggal 1 sampai akhir bulan"
+    : `tanggal ${payday} sampai ${payday - 1} bulan berikutnya`;
 }
 
 /** Start of the cycle n cycles away from the given cycle start. */
 export function shiftCycle(start: string, n: number): string {
-  const [y, m] = parse(start);
+  const [y, m, d] = parse(start);
   const [ny, nm] = ymShift(y, m, n);
-  return `${ny}-${pad(nm)}-${pad(PAYDAY)}`;
+  return `${ny}-${pad(nm)}-${pad(d)}`;
 }
 
 export function cycleLength(start: string): number {
-  return daysBetween(start, getCycleRange(start).end) + 1;
+  return daysBetween(start, cycleEnd(start)) + 1;
 }
 
 export function isPartialCycle(start: string): boolean {
@@ -82,12 +104,12 @@ export function formatDateId(dateStr: string, withYear = true): string {
 }
 
 export function cycleLabel(start: string): string {
-  return `${formatDateId(start)} – ${formatDateId(getCycleRange(start).end)}`;
+  return `${formatDateId(start)} – ${formatDateId(cycleEnd(start))}`;
 }
 
 /** Label without years, e.g. "28 Nov – 27 Des", for small spaces and bot messages. */
 export function cycleShortRange(start: string): string {
-  return `${formatDateId(start, false)} – ${formatDateId(getCycleRange(start).end, false)}`;
+  return `${formatDateId(start, false)} – ${formatDateId(cycleEnd(start), false)}`;
 }
 
 /** A plain "YYYY-MM-DD" string (shape only), e.g. a date read from a URL or a client. */

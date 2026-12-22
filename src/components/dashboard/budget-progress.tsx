@@ -20,7 +20,7 @@ interface BudgetProgressProps {
   daysLeft: number | null;
 }
 
-// Budgets are per payday cycle (28th to 27th), same as the Telegram alerts and /budget
+// Budgets are per payday cycle, same as the Telegram alerts and /budget
 export function BudgetProgress({ data, range, daysLeft }: BudgetProgressProps) {
   const budgetData = data.filter((item) => item.budget && item.budget > 0);
 

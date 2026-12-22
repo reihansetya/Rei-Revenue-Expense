@@ -24,10 +24,11 @@ export function computeSafeToSpend(
   accounts: Pick<Account, "type" | "balance" | "is_allocated">[],
   bills: Bill[],
   today: string,
+  payday: number,
 ): SafeToSpend {
-  const { end } = getCycleRange(today); // last day before payday (the 27th)
-  const payday = addDays(end, 1);
-  const daysLeft = daysBetween(today, payday);
+  const { end } = getCycleRange(today, payday); // last day before payday
+  const nextPayday = addDays(end, 1);
+  const daysLeft = daysBetween(today, nextPayday);
 
   const wallet = sumBalance(splitAccounts(accounts).wallet);
   const dueBills = bills.map((bill) => unpaidUntil(bill, end)).filter((amount) => amount > 0);
@@ -44,6 +45,6 @@ export function computeSafeToSpend(
     daysLeft,
     perDay: short ? 0 : Math.floor(left / daysLeft),
     short,
-    payday,
+    payday: nextPayday,
   };
 }

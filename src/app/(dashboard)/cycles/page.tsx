@@ -7,21 +7,30 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
 import { useQuery } from "@tanstack/react-query";
 import { dailyTargetsQueryOptions, useCycle } from "@/queries/cycles";
-import { EARLIEST_CYCLE_START, getCycleRange, shiftCycle } from "@/lib/cycle";
-import { cn, todayWIB } from "@/lib/utils";
+import { shiftCycle } from "@/lib/cycle";
+import { cn } from "@/lib/utils";
 import { HistoryChart, BreakdownList, DailyJajanChart, ChangeBadge } from "./cycle-charts";
 import { RecordingQuality, SignedCurrency } from "./recording-quality";
 import type { CycleData } from "./actions";
 
 export default function CyclesPage() {
-  const [currentStart] = useState(() => getCycleRange(todayWIB()).start);
-  const [start, setStart] = useState(currentStart);
+  // undefined = the running cycle: the server knows the user's payday
+  const [start, setStart] = useState<string>();
   const { data, isLoading, isFetching, error, refetch } = useCycle(start);
   // Start loading the jajan targets now, alongside the cycle data, instead of after it
   useQuery(dailyTargetsQueryOptions);
 
-  const canPrev = start > EARLIEST_CYCLE_START;
-  const canNext = start < currentStart;
+  const range = data?.range;
+  // The chosen cycle, also while its data is still loading
+  const selected = start ?? range?.currentStart;
+  const canPrev = !!range && !!selected && selected > range.earliestStart;
+  const canNext = !!range && !!selected && selected < range.currentStart;
+
+  function go(n: number) {
+    if (!range || !selected) return;
+    const next = shiftCycle(selected, n);
+    setStart(next === range.currentStart ? undefined : next);
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,7 +55,7 @@ export default function CyclesPage() {
             variant="outline"
             size="icon"
             disabled={!canPrev}
-            onClick={() => setStart((s) => shiftCycle(s, -1))}
+            onClick={() => go(-1)}
             aria-label="Siklus sebelumnya"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -55,7 +64,7 @@ export default function CyclesPage() {
             variant="outline"
             size="icon"
             disabled={!canNext}
-            onClick={() => setStart((s) => shiftCycle(s, 1))}
+            onClick={() => go(1)}
             aria-label="Siklus berikutnya"
           >
             <ChevronRight className="h-4 w-4" />

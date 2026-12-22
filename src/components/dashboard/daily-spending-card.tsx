@@ -18,13 +18,13 @@ interface DayPoint {
 }
 
 interface DailySpendingCardProps {
-  /** Every day of the cycle, 28th to 27th */
+  /** Every day of the cycle, payday first */
   days: DayPoint[];
 }
 
 const WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 
-// Spending per day of the cycle as a calendar: Monday-first weeks, the 28th under its weekday.
+// Spending per day of the cycle as a calendar: Monday-first weeks, payday under its weekday.
 // A day with spending opens that day's transactions.
 export function DailySpendingCard({ days }: DailySpendingCardProps) {
   // Average over finished days, payday left out (its monthly bills would skew it)
@@ -55,7 +55,7 @@ export function DailySpendingCard({ days }: DailySpendingCardProps) {
       </div>
 
       <ol className="grid grid-cols-7 gap-1.5" aria-label="Pengeluaran per hari dalam siklus">
-        {/* Empty cells so the 28th lands under its own weekday */}
+        {/* Empty cells so payday lands under its own weekday */}
         {Array.from({ length: days.length > 0 ? weekdayMondayFirst(days[0].date) : 0 }, (_, i) => (
           <li key={`pad-${i}`} aria-hidden />
         ))}
@@ -114,7 +114,7 @@ export function DailySpendingCard({ days }: DailySpendingCardProps) {
       </ol>
 
       <p className="text-[11px] text-muted-foreground">
-        Rata-rata tanpa hari gajian (tanggal 28) dan hari ini. Ketuk tanggal untuk lihat transaksinya.
+        Rata-rata tanpa hari gajian{days.length > 0 && ` (tanggal ${days[0].day})`} dan hari ini. Ketuk tanggal untuk lihat transaksinya.
       </p>
     </BerandaCard>
   );
