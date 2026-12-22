@@ -1,11 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  getCategories,
   createCategory,
   updateCategory,
   deleteCategory,
-  getCategoryUsage,
 } from "@/app/(dashboard)/categories/actions";
+import { fetchData } from "@/lib/fetch-data";
 import { Category } from "@/types";
 import { toast } from "sonner";
 
@@ -21,10 +20,7 @@ export const categoryKeys = {
 export function useCategories() {
   return useQuery({
     queryKey: categoryKeys.all,
-    queryFn: async () => {
-      const data = await getCategories();
-      return data as Category[];
-    },
+    queryFn: () => fetchData<Category[]>("categories"),
     staleTime: 30 * 60 * 1000, // 30 menit (kategori jarang berubah)
   });
 }
@@ -34,7 +30,7 @@ export function useCategories() {
 export function useCategoryUsage() {
   return useQuery({
     queryKey: categoryKeys.usage,
-    queryFn: () => getCategoryUsage(),
+    queryFn: () => fetchData<Record<string, number>>("category-usage"),
     staleTime: 30 * 60 * 1000,
   });
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { getPayday, savePayday } from "@/app/(dashboard)/settings/actions";
+import { savePayday } from "@/app/(dashboard)/settings/actions";
+import { fetchData } from "@/lib/fetch-data";
 import { cycleKeys } from "@/queries/cycles";
 import { dashboardKeys } from "@/queries/dashboard";
 
@@ -9,7 +10,7 @@ export const paydayKeys = { all: ["payday"] as const };
 export function usePayday() {
   return useQuery({
     queryKey: paydayKeys.all,
-    queryFn: () => getPayday(),
+    queryFn: () => fetchData<number>("payday"),
     staleTime: 0, // another device may have changed it
   });
 }

@@ -1,12 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  getAccounts,
   createAccount,
   updateAccount,
   deleteAccount,
   updateInvestmentBalance,
   updateWalletBalance,
 } from "@/app/(dashboard)/accounts/actions";
+import { fetchData } from "@/lib/fetch-data";
 import { Account } from "@/types";
 import { toast } from "sonner";
 
@@ -14,6 +14,9 @@ import { toast } from "sonner";
 
 export const accountKeys = {
   all: ["accounts"] as const,
+  // When each wallet was last used (useAccountLastUsed). Outside ["accounts"], so balance
+  // changes don't refetch it; everything that adds or removes a transaction invalidates it.
+  lastUsed: ["account-last-used"] as const,
 };
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
@@ -21,10 +24,7 @@ export const accountKeys = {
 export function useAccounts() {
   return useQuery({
     queryKey: accountKeys.all,
-    queryFn: async () => {
-      const data = await getAccounts();
-      return data as Account[];
-    },
+    queryFn: () => fetchData<Account[]>("accounts"),
     staleTime: 5 * 60 * 1000, // 5 menit
   });
 }
@@ -156,6 +156,7 @@ export function useUpdateWalletBalance() {
       }
       toast.success("Saldo berhasil diperbarui", { duration: 1500 });
       queryClient.invalidateQueries({ queryKey: accountKeys.all });
+      queryClient.invalidateQueries({ queryKey: accountKeys.lastUsed }); // adds a Balancing transaction
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },

@@ -1,11 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  getBills,
   createBill,
   updateBill,
   deleteBill,
   payBillAction,
 } from "@/app/(dashboard)/bills/actions";
+import { fetchData } from "@/lib/fetch-data";
 import { accountKeys } from "@/queries/accounts";
 import { transactionKeys } from "@/queries/transactions";
 import { Bill } from "@/types";
@@ -22,7 +22,7 @@ export const billKeys = {
 export function useBills(initialData?: Bill[]) {
   return useQuery({
     queryKey: billKeys.all,
-    queryFn: () => getBills(),
+    queryFn: () => fetchData<Bill[]>("bills"),
     initialData,
     staleTime: 5 * 60 * 1000, // 5 menit
   });
@@ -100,6 +100,7 @@ export function usePayBill() {
       queryClient.invalidateQueries({ queryKey: billKeys.all });
       queryClient.invalidateQueries({ queryKey: transactionKeys.all });
       queryClient.invalidateQueries({ queryKey: accountKeys.all }); // saldo akun berubah
+      queryClient.invalidateQueries({ queryKey: accountKeys.lastUsed });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
     onError: (error: Error) => {

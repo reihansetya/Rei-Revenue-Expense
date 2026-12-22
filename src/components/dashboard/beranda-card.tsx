@@ -51,3 +51,13 @@ export function BerandaCardHeader({
 export function Swatch({ className }: { className?: string }) {
   return <span aria-hidden className={cn("size-2 shrink-0 rounded-[2px]", className)} />;
 }
+
+/** In place of a section whose data could not be loaded, so it doesn't look like endless loading */
+export function SectionError({ title }: { title: string }) {
+  return (
+    <BerandaCard>
+      <BerandaCardHeader title={title} />
+      <p className="text-sm text-muted-foreground">Gagal memuat data. Muat ulang halaman untuk mencoba lagi.</p>
+    </BerandaCard>
+  );
+}

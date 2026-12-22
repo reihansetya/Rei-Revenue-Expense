@@ -47,11 +47,18 @@ import { FavoritesList } from "./favorites-list";
 import { Kbd } from "@/components/ui/kbd";
 import { WalletPicker } from "./wallet-picker";
 
+export type LoadState = "loading" | "error" | "ready";
+
 export interface TransactionFormSheetProps {
   open: boolean;
   onClose: () => void;
   accounts: Account[];
   categories: Category[];
+  // Whether the lists above are really loaded; an empty list only means "none" when ready
+  accountsState?: LoadState;
+  categoriesState?: LoadState;
+  // Load the lists that failed again
+  onRetry?: () => void;
   // Set to edit this transaction; left out to add a new one
   transaction?: TransactionWithRelations;
   // "Lanjutkan" on the "Draft disimpan" toast: reopen the add form
@@ -70,6 +77,9 @@ export function TransactionFormSheet({
   onClose,
   accounts,
   categories,
+  accountsState,
+  categoriesState,
+  onRetry,
   transaction,
   onResumeDraft,
 }: TransactionFormSheetProps) {
@@ -98,6 +108,9 @@ export function TransactionFormSheet({
         onClose={onClose}
         accounts={accounts}
         categories={categories}
+        accountsState={accountsState}
+        categoriesState={categoriesState}
+        onRetry={onRetry}
         transaction={transaction}
         onResumeDraft={onResumeDraft}
       />
@@ -189,6 +202,9 @@ function FormBody({
   onClose,
   accounts,
   categories,
+  accountsState = "ready",
+  categoriesState = "ready",
+  onRetry,
   transaction,
   onResumeDraft,
 }: Omit<TransactionFormSheetProps, "open"> & {
@@ -199,8 +215,8 @@ function FormBody({
   const isEdit = !!transaction;
   const createMutation = useCreateTransaction();
   const updateMutation = useUpdateTransaction();
-  const { data: favorites = [] } = useFavoriteTransactions(!isEdit);
-  const { data: usage = {} } = useCategoryUsage();
+  const { data: favorites = [], isPending: favoritesLoading } = useFavoriteTransactions(!isEdit);
+  const { data: usage = {}, isPending: usageLoading } = useCategoryUsage();
 
   const [initial] = useState(() => initialState(transaction));
   const [type, setType] = useState<EntryType>(initial.type);
@@ -221,14 +237,20 @@ function FormBody({
   const walletRowRef = useRef<HTMLDivElement>(null);
 
   // Wallet order is read once per opening and then frozen: saving ("Simpan & catat lagi")
-  // must not reshuffle the cards under the user's thumb. undefined = still loading.
+  // must not reshuffle the cards under the user's thumb. A refresh already on its way (just
+  // saved, or back from another app) is waited for, so the order is never the old one.
+  // undefined = still loading, null = could not be read (order by balance, no labels).
   const lastUsedQuery = useAccountLastUsed();
   const [snapshot, setSnapshot] = useState<LastUsedByType | null | undefined>(undefined);
-  if (snapshot === undefined && !lastUsedQuery.isPending) {
+  if (snapshot === undefined && !lastUsedQuery.isPending && !lastUsedQuery.isFetching) {
     setSnapshot(lastUsedQuery.data ?? null);
   }
   const lastUsed = snapshot?.[type] ?? null;
   const groups = groupWallets(accounts, lastUsed, type);
+  const walletLoading = accountsState === "loading" || snapshot === undefined;
+  // The usage counts order the tiles: waiting for them keeps the tiles from changing places
+  const categoriesLoading =
+    categoriesState === "loading" || (categoriesState === "ready" && usageLoading);
 
   // The chosen wallet when it is still valid for this type (the edited transaction's own
   // wallet always is), otherwise the wallet last used for this type
@@ -345,6 +367,11 @@ function FormBody({
 
   function submit(addAnother: boolean) {
     if (submittingRef.current || isSaving) return;
+    // Without this a quick save would be stored without its wallet or category
+    if (walletLoading || accountsState === "error" || categoriesLoading) {
+      toast.error("Data dompet dan kategori belum siap, coba sebentar lagi");
+      return;
+    }
     if (!(amount > 0)) {
       toast.error("Isi jumlah dulu");
       amountRef.current?.focus();
@@ -441,19 +468,27 @@ function FormBody({
     </div>
   );
 
-  const showFavorites = !isEdit && favorites.length > 0;
-  // Compact, beside the type toggle (phone and desktop): saves a whole row on short phones
-  const favoritesButton = showFavorites && (
+  // Compact, beside the type toggle (phone and desktop): saves a whole row on short phones.
+  // Always there, with a fixed-width count, so the toggle never changes size while loading
+  const favoritesButton = !isEdit && (
     <button
       type="button"
       onClick={() => setView("favorites")}
-      aria-label={`Pilih dari favorit, ${favorites.length} tersimpan`}
+      aria-label={
+        favoritesLoading ? "Pilih dari favorit" : `Pilih dari favorit, ${favorites.length} tersimpan`
+      }
       className="flex h-12.5 shrink-0 items-center gap-2 rounded-[14px] border border-amber-500/30 bg-amber-500/10 px-3 text-[13px] font-semibold text-amber-700 transition-colors hover:bg-amber-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-11.5 md:px-3.5 dark:text-amber-200"
     >
       <Star className="size-4.5 shrink-0 text-amber-400" aria-hidden />
       {/* Narrow phones: star and count only, so "Pengeluaran" keeps its room */}
       <span className="max-[389px]:hidden">Favorit</span>
-      <span className="text-xs font-medium text-muted-foreground">{favorites.length}</span>
+      <span className="flex w-2 justify-center text-xs font-medium text-muted-foreground tabular-nums">
+        {favoritesLoading ? (
+          <span aria-hidden className="h-3 w-2 animate-pulse rounded-sm bg-muted-foreground/30" />
+        ) : (
+          favorites.length
+        )}
+      </span>
     </button>
   );
 
@@ -467,7 +502,15 @@ function FormBody({
     />
   );
 
-  const walletLoading = snapshot === undefined && !keepChosen;
+  const loadError = (what: string) => (
+    <p className="text-sm text-muted-foreground">
+      Gagal memuat {what}.{" "}
+      <button type="button" onClick={onRetry} className="text-primary underline">
+        Coba lagi
+      </button>
+    </p>
+  );
+
   const walletField = (
     <div>
       <FieldLabel
@@ -481,10 +524,12 @@ function FormBody({
       >
         Dompet
       </FieldLabel>
+      {accountsState === "error" && loadError("dompet")}
       <div
         role="group"
         aria-labelledby="wallet-label"
-        className={cn("gap-2", isDesktop ? "grid grid-cols-4 pt-1.5" : "flex")}
+        aria-busy={walletLoading}
+        className={cn("gap-2", accountsState === "error" ? "hidden" : isDesktop ? "grid grid-cols-4 pt-1.5" : "flex")}
       >
         {/* Phone: the cards scroll sideways, "Semua" stays pinned on the right so it is
             never pushed off screen by wide cards. display:contents on desktop keeps the grid */}
@@ -542,7 +587,12 @@ function FormBody({
                         className="block truncate text-xs font-semibold"
                       />
                       <span className="block truncate text-[10px] text-muted-foreground">
-                        {at ? lastUsedLabel(at) : unusedLabel(account.created_at, "short")}
+                        {at
+                          ? lastUsedLabel(at)
+                          : // Unknown is not "belum dipakai": keep the line, say nothing
+                            lastUsed
+                            ? unusedLabel(account.created_at, "short")
+                            : "\u00a0"}
                       </span>
                     </span>
                   </button>
@@ -573,6 +623,7 @@ function FormBody({
       <FieldLabel
         id="category-label"
         right={
+          !categoriesLoading &&
           typeCategories.length > CATEGORY_PREVIEW && (
             <button
               type="button"
@@ -591,7 +642,19 @@ function FormBody({
       >
         Kategori
       </FieldLabel>
-      {typeCategories.length > 0 ? (
+      {categoriesLoading ? (
+        <div aria-busy="true" aria-label="Memuat kategori" className="grid grid-cols-4 gap-2">
+          {Array.from({ length: CATEGORY_PREVIEW }, (_, i) => (
+            <div
+              key={i}
+              aria-hidden
+              className={cn("h-18 animate-pulse rounded-[14px] bg-muted", isDesktop && "h-16")}
+            />
+          ))}
+        </div>
+      ) : categoriesState === "error" ? (
+        loadError("kategori")
+      ) : typeCategories.length > 0 ? (
         <div role="group" aria-labelledby="category-label" className="grid grid-cols-4 gap-2">
           {visibleCategories.map((cat) => {
             const isSelected = cat.id === selectedCategory?.id;
@@ -697,6 +760,7 @@ function FormBody({
     <FavoritesList
       variant={variant}
       favorites={favorites}
+      loading={favoritesLoading}
       categories={categories}
       accounts={accounts}
       onPick={(fav) => {

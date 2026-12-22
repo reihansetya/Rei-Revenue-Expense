@@ -94,6 +94,29 @@ export function cycleLength(start: string): number {
   return daysBetween(start, cycleEnd(start)) + 1;
 }
 
+/** What the cycle on screen looks like today. The date is any day in it. */
+export function describeCycle(date: string, today: string, payday: number) {
+  const { start, end } = getCycleRange(date, payday);
+  const currentStart = getCycleRange(today, payday).start;
+  const isCurrent = start === currentStart;
+  const totalDays = cycleLength(start);
+  return {
+    start,
+    end,
+    label: cycleLabel(start),
+    shortLabel: cycleShortRange(start),
+    isCurrent,
+    // Bounds for the prev/next buttons
+    currentStart,
+    earliestStart: earliestCycleStart(payday),
+    totalDays,
+    // Day of the cycle today is on (the whole cycle for a past one)
+    dayIndex: isCurrent ? daysBetween(start, today) + 1 : totalDays,
+    // Days until payday: today counts, payday itself does not
+    daysLeft: isCurrent ? daysBetween(today, addDays(end, 1)) : 0,
+  };
+}
+
 export function isPartialCycle(start: string): boolean {
   return start < DATA_START;
 }

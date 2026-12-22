@@ -12,6 +12,7 @@ import type { Account, Category } from "@/types";
 export function FavoritesList({
   variant,
   favorites,
+  loading,
   categories,
   accounts,
   onPick,
@@ -19,6 +20,7 @@ export function FavoritesList({
 }: {
   variant: "sheet" | "palette";
   favorites: FrequentTransaction[];
+  loading: boolean;
   categories: Category[];
   accounts: Account[];
   onPick: (favorite: FrequentTransaction) => void;
@@ -51,6 +53,20 @@ export function FavoritesList({
           </p>
         </div>
       </div>
+      {loading ? (
+        <div aria-busy="true" aria-label="Memuat favorit" className="flex flex-col gap-2 px-4 py-2 pb-4">
+          {[0, 1, 2].map((i) => (
+            <div key={i} aria-hidden className="h-12 animate-pulse rounded-xl bg-muted" />
+          ))}
+        </div>
+      ) : favorites.length === 0 ? (
+        <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+          <p className="font-medium text-foreground">Belum ada favorit</p>
+          <p className="mt-1 text-xs">
+            Transaksi dengan catatan dan jumlah yang sama akan muncul di sini setelah dicatat 2 kali
+          </p>
+        </div>
+      ) : null}
       <ul
         className={cn(
           "min-h-0 flex-1 overflow-y-auto overscroll-contain py-1",

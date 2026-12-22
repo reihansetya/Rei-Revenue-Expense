@@ -27,7 +27,7 @@ export function WalletPicker({
   const expense = type === "expense";
   const sections: WalletSection[] = [
     { key: "recent", title: "Terakhir dipakai", items: groups.recent },
-    { key: "unused", title: "Belum pernah dipakai", items: groups.unused },
+    { key: "unused", title: lastUsed ? "Belum pernah dipakai" : "Dompet", items: groups.unused },
     // Allocated money is never offered for an expense, not even by search
     ...(expense ? [] : [{ key: "allocated", title: "Teralokasi", items: groups.allocated }]),
     { key: "investment", title: "Investasi", items: groups.investment, folded: true },

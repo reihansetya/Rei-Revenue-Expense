@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { getDashboardData } from "@/app/(dashboard)/actions";
+import type { DashboardData } from "@/lib/dashboard-data";
+import { fetchData } from "@/lib/fetch-data";
 
 // ─── Query Keys ───────────────────────────────────────────────────────────────
 
@@ -13,7 +14,7 @@ export const dashboardKeys = {
 export function useDashboard(cycleStart?: string) {
   return useQuery({
     queryKey: dashboardKeys.byCycle(cycleStart),
-    queryFn: () => getDashboardData(cycleStart),
+    queryFn: () => fetchData<DashboardData>("dashboard", { date: cycleStart }),
     staleTime: 60 * 1000, // 1 menit
     // Keep showing the previous cycle while the next one loads, instead of flashing the skeleton
     placeholderData: keepPreviousData,

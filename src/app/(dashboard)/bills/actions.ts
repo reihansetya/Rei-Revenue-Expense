@@ -3,7 +3,7 @@
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { todayWIB } from "@/lib/utils";
+import { loadBills } from "@/lib/read-data";
 import { payBill } from "@/lib/bills";
 import { sendTelegramMessage } from "@/lib/telegram/utils";
 import type { Bill } from "@/types";
@@ -20,21 +20,8 @@ export async function getBills(): Promise<Bill[]> {
 
   if (!user) return [];
 
-  // Embedded payments are filtered to this month only (paid summary / "Lunas" badge)
-  const monthStart = `${todayWIB().slice(0, 7)}-01`;
-  const { data, error } = await supabase
-    .from("bills")
-    .select("*, categories(name, icon, color), bill_payments(due_date, transactions(amount))")
-    .eq("user_id", user.id)
-    .gte("bill_payments.due_date", monthStart)
-    .order("next_due_date", { ascending: true });
-
-  if (error) {
-    console.error("Error fetching bills:", error);
-    return [];
-  }
-
-  return data as Bill[];
+  // The loader logs the error; the page still renders and the client query retries
+  return loadBills(supabase, user.id).catch(() => []);
 }
 
 function readBillForm(formData: FormData) {

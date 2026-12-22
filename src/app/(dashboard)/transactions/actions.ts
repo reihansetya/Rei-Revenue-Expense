@@ -8,42 +8,6 @@ import { TRANSACTIONS_PAGE_SIZE } from "@/lib/transactions";
 import { toCsv } from "@/lib/csv";
 import { getBudgetAlert } from "@/lib/budget-alert";
 import { sendTelegramMessage } from "@/lib/telegram/utils";
-import { getFrequentTransactions, type FrequentTransaction } from "@/lib/transaction-habits";
-import type { LastUsedByType } from "@/lib/wallet-order";
-
-// Favorites for the add form: transactions recorded often lately (same as the bot's /fav)
-export async function getFavoriteTransactions(): Promise<FrequentTransaction[]> {
-  const supabase = await createClient();
-  const user = await getAuthUser(supabase);
-  if (!user) return [];
-  return getFrequentTransactions(supabase, user.id);
-}
-
-/**
- * Newest created_at per account, separately for expense and income (get_account_last_used,
- * catatan/migrations/account-last-used.sql). null when the function is missing or fails:
- * the form then orders wallets by balance.
- */
-export async function getAccountLastUsed(): Promise<LastUsedByType | null> {
-  const supabase = await createClient();
-  const user = await getAuthUser(supabase);
-  if (!user) return null;
-
-  const { data, error } = await supabase.rpc("get_account_last_used");
-  if (error) {
-    console.error("get_account_last_used failed (run account-last-used.sql?):", error);
-    return null;
-  }
-
-  const result: LastUsedByType = { expense: {}, income: {} };
-  for (const row of data as { type: string; account_id: string; last_used: string }[]) {
-    if (row.type === "expense" || row.type === "income") {
-      // Normalized so every value has the same ISO format and sorts as text
-      result[row.type][row.account_id] = new Date(row.last_used).toISOString();
-    }
-  }
-  return result;
-}
 
 type TransactionFilters = {
   type?: string;

@@ -3,8 +3,10 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { TransactionFormDialog } from "@/app/(dashboard)/transactions/transaction-form-dialog";
+import type { LoadState } from "@/app/(dashboard)/transactions/transaction-form/transaction-form-sheet";
 import { useAccounts } from "@/queries/accounts";
-import { useCategories } from "@/queries/categories";
+import { useCategories, useCategoryUsage } from "@/queries/categories";
+import { useAccountLastUsed, useFavoriteTransactions } from "@/queries/transactions";
 
 // One "Catat transaksi" drawer for the whole dashboard: the floating "+" on phones, the
 // sidebar button and the N key on desktop, the Transaksi page's add button and the
@@ -30,14 +32,26 @@ function isTypingTarget(target: EventTarget | null) {
   );
 }
 
+// Lets the page's own requests go first, then loads the form's data so it opens ready
+const PRELOAD_DELAY_MS = 1000;
+
 export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  // The form needs accounts/categories: fetched once it is first opened, then cached
-  const [used, setUsed] = useState(false);
+  // Mounting the (closed) drawer loads its data
+  const [preload, setPreload] = useState(false);
 
   function open() {
-    setUsed(true);
     setIsOpen(true);
+  }
+
+  useEffect(() => {
+    const timer = setTimeout(() => setPreload(true), PRELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  function closeForm() {
+    setPreload(true); // opened before the preload: stay mounted for the closing animation
+    setIsOpen(false);
   }
 
   // N opens the form (desktop), unless another dialog is open or a field has focus
@@ -48,7 +62,6 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
       if (isTypingTarget(e.target)) return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       e.preventDefault();
-      setUsed(true);
       setIsOpen(true);
     }
     window.addEventListener("keydown", onKeyDown);
@@ -58,10 +71,15 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   return (
     <QuickAddContext.Provider value={{ open }}>
       {children}
-      {used && <QuickAddDrawer open={isOpen} onClose={() => setIsOpen(false)} onResume={open} />}
+      {(preload || isOpen) && (
+        <QuickAddDrawer open={isOpen} onClose={closeForm} onResume={open} />
+      )}
     </QuickAddContext.Provider>
   );
 }
+
+const loadState = (query: { data: unknown; isError: boolean }): LoadState =>
+  query.data ? "ready" : query.isError ? "error" : "loading";
 
 function QuickAddDrawer({
   open,
@@ -72,15 +90,25 @@ function QuickAddDrawer({
   onClose: () => void;
   onResume: () => void;
 }) {
-  const { data: accounts = [] } = useAccounts();
-  const { data: categories = [] } = useCategories();
+  const accounts = useAccounts();
+  const categories = useCategories();
+  // Read by the form itself; kept loaded here so it doesn't wait for them when opened
+  useCategoryUsage();
+  useFavoriteTransactions();
+  useAccountLastUsed();
 
   return (
     <TransactionFormDialog
       open={open}
       onClose={onClose}
-      accounts={accounts}
-      categories={categories}
+      accounts={accounts.data ?? []}
+      categories={categories.data ?? []}
+      accountsState={loadState(accounts)}
+      categoriesState={loadState(categories)}
+      onRetry={() => {
+        if (accounts.isError) accounts.refetch();
+        if (categories.isError) categories.refetch();
+      }}
       onResumeDraft={onResume}
     />
   );

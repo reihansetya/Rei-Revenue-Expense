@@ -44,7 +44,8 @@ export function WalletList({
   title: string;
   subtitle?: string;
   sections: WalletSection[];
-  // Second line of each row: when the wallet was last used ("tadi 12.06", "belum pernah dipakai")
+  // Second line of each row: when the wallet was last used ("tadi 12.06", "belum pernah dipakai").
+  // null = unknown
   lastUsed: LastUsedMap | null;
   // Grey out wallets under Rp 1.000 as "saldo hampir habis" (still selectable)
   dimLowBalance?: boolean;
@@ -103,7 +104,9 @@ export function WalletList({
       ? "saldo hampir habis"
       : lastUsedAt
         ? lastUsedLabel(lastUsedAt)
-        : unusedLabel(account.created_at);
+        : lastUsed
+          ? unusedLabel(account.created_at)
+          : null; // could not be read: say nothing rather than "belum pernah dipakai"
     return (
       <button
         key={account.id}
@@ -141,7 +144,7 @@ export function WalletList({
               variant === "sheet" ? "text-xs" : "text-[11px]",
             )}
           >
-            {walletTypeLabel(account.type)} · {when}
+            {[walletTypeLabel(account.type), when].filter(Boolean).join(" · ")}
           </span>
         </span>
         <Nominal

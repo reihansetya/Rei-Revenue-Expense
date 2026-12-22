@@ -6,12 +6,12 @@ import { usePayday } from "@/queries/payday";
 
 // Built from the accounts and bills caches, so it follows every balance or bill change
 export function useSafeToSpend() {
-  const { data: accounts, isLoading: accountsLoading } = useAccounts();
-  const { data: bills, isLoading: billsLoading } = useBills();
-  const { data: payday, isLoading: paydayLoading } = usePayday();
+  const { data: accounts, isError: accountsError } = useAccounts();
+  const { data: bills, isError: billsError } = useBills();
+  const { data: payday, isError: paydayError } = usePayday();
 
-  const isLoading = accountsLoading || billsLoading || paydayLoading;
   const data = accounts && bills && payday ? computeSafeToSpend(accounts, bills, todayWIB(), payday) : undefined;
 
-  return { data, isLoading };
+  // Without data: failed if any part failed, otherwise still loading
+  return { data, isError: !data && (accountsError || billsError || paydayError) };
 }

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import type { InvestmentBalanceLog } from "@/types";
 import { todayWIB } from "@/lib/utils";
 import { parseGrams } from "@/lib/gold";
+import { loadAccounts } from "@/lib/read-data";
 
 // Gold fields only apply to investment accounts; anything else is stored as "not gold"
 function readGoldFields(formData: FormData, type: string) {
@@ -22,18 +23,8 @@ export async function getAccounts() {
 
   if (!user) return [];
 
-  const { data, error } = await supabase
-    .from("accounts")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.error("Error fetching accounts:", error);
-    return [];
-  }
-
-  return data;
+  // The loader logs the error; the page still renders and the client query retries
+  return loadAccounts(supabase, user.id).catch(() => []);
 }
 
 export async function createAccount(formData: FormData) {

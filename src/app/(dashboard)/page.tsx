@@ -11,11 +11,22 @@ import { CycleTrendCard } from "@/components/dashboard/cycle-trend-card";
 import { DailySpendingCard } from "@/components/dashboard/daily-spending-card";
 import { BudgetProgress } from "@/components/dashboard/budget-progress";
 import { RecentTransactions } from "@/components/dashboard/recent-transactions";
-import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
+import { SectionError } from "@/components/dashboard/beranda-card";
+import {
+  BalanceSkeleton,
+  CashFlowSkeleton,
+  CategorySpendingSkeleton,
+  CycleNavSkeleton,
+  CycleTrendSkeleton,
+  DailySpendingSkeleton,
+  RecentTransactionsSkeleton,
+} from "@/components/dashboard/dashboard-skeleton";
+import { useAccounts } from "@/queries/accounts";
 import { useDashboard } from "@/queries/dashboard";
+import { usePayday } from "@/queries/payday";
 import { useSafeToSpend } from "@/queries/safe-to-spend";
-import { cn } from "@/lib/utils";
-import { shiftCycle } from "@/lib/cycle";
+import { cn, splitAccounts, sumBalance, todayWIB } from "@/lib/utils";
+import { describeCycle, shiftCycle } from "@/lib/cycle";
 
 export default function DashboardPage() {
   // One payday cycle at a time, same as the Siklus page and the budgets.
@@ -23,11 +34,13 @@ export default function DashboardPage() {
   const [cycleStart, setCycleStart] = useState<string>();
 
   // isPlaceholderData: still showing the previous cycle while the selected one loads
-  const { data, isLoading, isPlaceholderData, error } = useDashboard(cycleStart);
+  const { data, isPlaceholderData, error } = useDashboard(cycleStart);
   // Always about the running cycle
-  const { data: safe, isLoading: safeLoading } = useSafeToSpend();
+  const { data: safe, isError: safeError } = useSafeToSpend();
+  const { data: accounts, isError: accountsError } = useAccounts();
+  const { data: payday } = usePayday();
 
-  if (error) {
+  if (error && !data) {
     return (
       <div className="flex min-h-100 items-center justify-center">
         <p className="text-flow-out-fg">Gagal memuat data: {error.message}</p>
@@ -35,14 +48,15 @@ export default function DashboardPage() {
     );
   }
 
-  if (isLoading || !data) {
-    return <DashboardSkeleton />;
-  }
+  // Each section shows as soon as its own data is in: the payday alone gives the cycle, the
+  // wallets give the balance, and only the rest waits for the dashboard totals.
+  const today = todayWIB();
+  const cycle = data?.cycle ?? (payday ? describeCycle(cycleStart ?? today, today, payday) : undefined);
 
-  const { cycle } = data;
-  // The chosen cycle, also while its data is still loading
-  const selected = cycleStart ?? cycle.currentStart;
-  const goTo = (start: string) => setCycleStart(start === cycle.currentStart ? undefined : start);
+  // Balances: allocated accounts (Dana Teralokasi) stay out of every total
+  const active = accounts && splitAccounts(accounts).active;
+  const balanceOf = (...types: string[]) =>
+    sumBalance((active ?? []).filter((a) => types.includes(a.type)));
 
   // Phones: one column in mobile order (order-*). The three column wrappers are display:contents
   // below lg, so their cards join that single column and the order-* values sort them.
@@ -55,17 +69,7 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-3.5 lg:max-w-none">
       <div className="lg:mx-auto lg:w-full lg:max-w-md">
-        <CycleNav
-          label={cycle.shortLabel}
-          isCurrent={cycle.isCurrent}
-          dayIndex={cycle.dayIndex}
-          totalDays={cycle.totalDays}
-          daysLeft={cycle.daysLeft}
-          canPrev={selected > cycle.earliestStart}
-          canNext={selected < cycle.currentStart}
-          onPrev={() => goTo(shiftCycle(selected, -1))}
-          onNext={() => goTo(shiftCycle(selected, 1))}
-        />
+        {cycle ? <CycleNavigation cycle={cycle} chosen={cycleStart} onChoose={setCycleStart} /> : <CycleNavSkeleton />}
       </div>
 
       <div
@@ -78,12 +82,14 @@ export default function DashboardPage() {
         {/* Column 1: where the cycle stands, and how it went */}
         <div className="contents lg:flex lg:flex-col lg:gap-3.5">
           {/* Per-day spending room until payday: only meaningful for the running cycle */}
-          {cycle.isCurrent && (
+          {(!cycle || cycle.isCurrent) && (
             <div className={slot("order-1")}>
-              {safeLoading || !safe ? (
-                <SafeToSpendHeroSkeleton />
-              ) : (
+              {safeError ? (
+                <SectionError title="Aman dibelanjakan" />
+              ) : safe && cycle ? (
                 <SafeToSpendHero safe={safe} dayIndex={cycle.dayIndex} totalDays={cycle.totalDays} />
+              ) : (
+                <SafeToSpendHeroSkeleton />
               )}
             </div>
           )}
@@ -94,73 +100,122 @@ export default function DashboardPage() {
           </div>
 
           <div className={slot("order-4")}>
-            <CashFlowCard
-              income={data.cycleIncome}
-              expense={data.cycleExpense}
-              investment={data.cycleInvestment}
-              net={data.cycleNet}
-              isCurrent={cycle.isCurrent}
-            />
+            {data ? (
+              <CashFlowCard
+                income={data.cycleIncome}
+                expense={data.cycleExpense}
+                investment={data.cycleInvestment}
+                net={data.cycleNet}
+                isCurrent={data.cycle.isCurrent}
+              />
+            ) : (
+              <CashFlowSkeleton />
+            )}
           </div>
 
           <div className={slot("order-6")}>
-            <CycleTrendCard
-              data={data.cycleTrend}
-              current={{
-                range: cycle.shortLabel,
-                income: data.cycleIncome,
-                expense: data.cycleExpense,
-                investment: data.cycleInvestment,
-                net: data.cycleNet,
-                isCurrent: cycle.isCurrent,
-              }}
-            />
+            {data ? (
+              <CycleTrendCard
+                data={data.cycleTrend}
+                current={{
+                  range: data.cycle.shortLabel,
+                  income: data.cycleIncome,
+                  expense: data.cycleExpense,
+                  investment: data.cycleInvestment,
+                  net: data.cycleNet,
+                  isCurrent: data.cycle.isCurrent,
+                }}
+              />
+            ) : (
+              <CycleTrendSkeleton />
+            )}
           </div>
-
         </div>
 
         {/* Column 2: balances and where the money went */}
         <div className="contents lg:flex lg:flex-col lg:gap-3.5">
           <div className={slot("order-3")}>
-            <BalanceCard
-              total={data.totalBalance}
-              cash={data.cashBalance}
-              digital={data.digitalBalance}
-              investment={data.investmentBalance}
-            />
+            {active ? (
+              <BalanceCard
+                total={sumBalance(active)}
+                cash={balanceOf("cash")}
+                digital={balanceOf("bank", "ewallet")}
+                investment={balanceOf("investment")}
+              />
+            ) : accountsError ? (
+              <SectionError title="Total saldo" />
+            ) : (
+              <BalanceSkeleton />
+            )}
           </div>
 
           <div className={slot("order-5")}>
-            <CategorySpendingCard
-              data={data.spendingByCategory}
-              totalExpense={data.cycleExpense}
-              investment={data.cycleInvestment}
-              range={cycle}
-            />
+            {data ? (
+              <CategorySpendingCard
+                data={data.spendingByCategory}
+                totalExpense={data.cycleExpense}
+                investment={data.cycleInvestment}
+                range={data.cycle}
+              />
+            ) : (
+              <CategorySpendingSkeleton />
+            )}
           </div>
 
           {/* Only shows if a budget is set */}
           <div className={slot("order-8")}>
-            <BudgetProgress
-              data={data.budgetProgress}
-              range={cycle}
-              daysLeft={cycle.isCurrent ? cycle.daysLeft : null}
-            />
+            {data && (
+              <BudgetProgress
+                data={data.budgetProgress}
+                range={data.cycle}
+                daysLeft={data.cycle.isCurrent ? data.cycle.daysLeft : null}
+              />
+            )}
           </div>
-
         </div>
 
         {/* Column 3: day by day and latest activity (a row of two on lg, a column on xl) */}
         <div className="contents lg:col-span-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3.5 xl:col-span-1 xl:flex xl:flex-col">
           <div className={slot("order-7")}>
-            <DailySpendingCard days={data.dailyData} />
+            {data ? <DailySpendingCard days={data.dailyData} /> : <DailySpendingSkeleton />}
           </div>
 
           <div className={slot("order-9")}>
-            <RecentTransactions transactions={data.recentTransactions || []} />
+            {data ? (
+              <RecentTransactions transactions={data.recentTransactions} />
+            ) : (
+              <RecentTransactionsSkeleton />
+            )}
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function CycleNavigation({
+  cycle,
+  chosen,
+  onChoose,
+}: {
+  cycle: ReturnType<typeof describeCycle>;
+  chosen: string | undefined; // undefined = the running cycle
+  onChoose: (start: string | undefined) => void;
+}) {
+  // The chosen cycle, also while its data is still loading
+  const selected = chosen ?? cycle.currentStart;
+  const goTo = (start: string) => onChoose(start === cycle.currentStart ? undefined : start);
+  return (
+    <CycleNav
+      label={cycle.shortLabel}
+      isCurrent={cycle.isCurrent}
+      dayIndex={cycle.dayIndex}
+      totalDays={cycle.totalDays}
+      daysLeft={cycle.daysLeft}
+      canPrev={selected > cycle.earliestStart}
+      canNext={selected < cycle.currentStart}
+      onPrev={() => goTo(shiftCycle(selected, -1))}
+      onNext={() => goTo(shiftCycle(selected, 1))}
+    />
   );
 }

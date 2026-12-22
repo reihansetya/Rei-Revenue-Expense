@@ -10,11 +10,12 @@ import {
   createTransaction,
   updateTransaction,
   deleteTransaction,
-  getFavoriteTransactions,
-  getAccountLastUsed,
 } from "@/app/(dashboard)/transactions/actions";
 import { FilterState } from "@/app/(dashboard)/transactions/filter-bar";
 import { accountKeys } from "@/queries/accounts";
+import { fetchData } from "@/lib/fetch-data";
+import type { FrequentTransaction } from "@/lib/transaction-habits";
+import type { LastUsedByType } from "@/lib/wallet-order";
 import { TRANSACTIONS_PAGE_SIZE } from "@/lib/transactions";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -42,22 +43,21 @@ type TransactionPages = InfiniteData<TransactionWithRelations[], number>;
 export function useFavoriteTransactions(enabled = true) {
   return useQuery({
     queryKey: ["favorite-transactions"],
-    queryFn: () => getFavoriteTransactions(),
+    queryFn: () => fetchData<FrequentTransaction[]>("favorites"),
     staleTime: 30 * 60 * 1000,
     enabled,
   });
 }
 
 // When each wallet was last used, per type, for ordering the add form's wallet cards.
-// Own key outside ["accounts"] and ["transactions"], so saving doesn't refetch it mid-entry;
-// fetched fresh each time the form opens, and the form snapshots the first answer.
+// Kept loaded so the form opens at once. Refreshed after every saved transaction and when the
+// user returns to the app (they may have used the bot); an open form keeps its own snapshot.
 export function useAccountLastUsed(enabled = true) {
   return useQuery({
-    queryKey: ["account-last-used"],
-    queryFn: () => getAccountLastUsed(),
-    staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: false,
+    queryKey: accountKeys.lastUsed,
+    queryFn: () => fetchData<LastUsedByType>("account-last-used"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: "always",
     enabled,
   });
 }
@@ -113,6 +113,7 @@ export function filtersToQueryParams(filters: FilterState) {
 function invalidateAfterTransactionChange(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: transactionKeys.all });
   queryClient.invalidateQueries({ queryKey: accountKeys.all }); // saldo akun berubah
+  queryClient.invalidateQueries({ queryKey: accountKeys.lastUsed });
   queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   queryClient.invalidateQueries({ queryKey: ["bills"] }); // a bill payment's transaction
 }

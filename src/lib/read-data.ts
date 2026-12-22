@@ -1,0 +1,89 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Account, Bill, Category } from "@/types";
+import { addDays } from "./cycle";
+import { todayWIB } from "./utils";
+import type { LastUsedByType } from "./wallet-order";
+
+// Server-side reads shared by the pages (through their actions.ts) and GET /api/data/*.
+// They throw on failure, so a failed read is never mistaken for "the user has none".
+
+function fail(what: string, error: unknown): never {
+  console.error(`Reading ${what} failed:`, error);
+  throw new Error("Gagal memuat data");
+}
+
+export async function loadAccounts(supabase: SupabaseClient, userId: string): Promise<Account[]> {
+  const { data, error } = await supabase
+    .from("accounts")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+  if (error) fail("accounts", error);
+  return data;
+}
+
+export async function loadCategories(supabase: SupabaseClient, userId: string): Promise<Category[]> {
+  const { data, error } = await supabase
+    .from("categories")
+    .select("*")
+    .eq("user_id", userId)
+    .order("type", { ascending: true })
+    .order("name", { ascending: true });
+  if (error) fail("categories", error);
+  return data;
+}
+
+const USAGE_DAYS = 90;
+
+/** How often each category was used in the last 90 days: { [categoryId]: count }. */
+export async function loadCategoryUsage(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<Record<string, number>> {
+  // Newest first, so if the 1000-row cap is ever hit the counts reflect recent habits
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("category_id")
+    .eq("user_id", userId)
+    .not("category_id", "is", null)
+    .gte("date", addDays(todayWIB(), -USAGE_DAYS))
+    .order("date", { ascending: false });
+  if (error) fail("category usage", error);
+
+  const usage: Record<string, number> = {};
+  for (const { category_id } of data) {
+    if (category_id) usage[category_id] = (usage[category_id] ?? 0) + 1;
+  }
+  return usage;
+}
+
+export async function loadBills(supabase: SupabaseClient, userId: string): Promise<Bill[]> {
+  // Embedded payments are filtered to this month only (paid summary / "Lunas" badge)
+  const monthStart = `${todayWIB().slice(0, 7)}-01`;
+  const { data, error } = await supabase
+    .from("bills")
+    .select("*, categories(name, icon, color), bill_payments(due_date, transactions(amount))")
+    .eq("user_id", userId)
+    .gte("bill_payments.due_date", monthStart)
+    .order("next_due_date", { ascending: true });
+  if (error) fail("bills", error);
+  return data as Bill[];
+}
+
+/**
+ * Newest created_at per account, separately for expense and income
+ * (get_account_last_used, catatan/migrations/account-last-used.sql).
+ */
+export async function loadAccountLastUsed(supabase: SupabaseClient): Promise<LastUsedByType> {
+  const { data, error } = await supabase.rpc("get_account_last_used");
+  if (error) fail("account last used", error);
+
+  const result: LastUsedByType = { expense: {}, income: {} };
+  for (const row of data as { type: string; account_id: string; last_used: string }[]) {
+    if (row.type === "expense" || row.type === "income") {
+      // Normalized so every value has the same ISO format and sorts as text
+      result[row.type][row.account_id] = new Date(row.last_used).toISOString();
+    }
+  }
+  return result;
+}
