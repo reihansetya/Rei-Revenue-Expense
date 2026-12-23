@@ -119,8 +119,10 @@ function QuickAddDrawer({
 // Desktop uses the sidebar button instead.
 export function QuickAddButton() {
   const { open } = useQuickAdd();
-  // Transaksi has its own "+" at the top; a second one here would cover the amounts
-  if (usePathname() === "/transactions") return null;
+  const pathname = usePathname();
+  // Transaksi has its own "+" at the top; there and on the list of asset changes it would
+  // cover the amounts
+  if (pathname === "/transactions" || pathname === "/accounts/history") return null;
   return (
     <button
       type="button"

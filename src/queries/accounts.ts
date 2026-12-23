@@ -6,7 +6,9 @@ import {
   updateInvestmentBalance,
   updateWalletBalance,
 } from "@/app/(dashboard)/accounts/actions";
+import type { AssetHistory } from "@/lib/asset-history";
 import { fetchData } from "@/lib/fetch-data";
+import { sumBalance } from "@/lib/utils";
 import { Account } from "@/types";
 import { toast } from "sonner";
 
@@ -14,6 +16,8 @@ import { toast } from "sonner";
 
 export const accountKeys = {
   all: ["accounts"] as const,
+  // Inside ["accounts"]: whatever changes a balance also refetches the history
+  history: ["accounts", "history"] as const,
   // When each wallet was last used (useAccountLastUsed). Outside ["accounts"], so balance
   // changes don't refetch it; everything that adds or removes a transaction invalidates it.
   lastUsed: ["account-last-used"] as const,
@@ -26,6 +30,28 @@ export function useAccounts() {
     queryKey: accountKeys.all,
     queryFn: () => fetchData<Account[]>("accounts"),
     staleTime: 5 * 60 * 1000, // 5 menit
+  });
+}
+
+/**
+ * Daily asset totals. The last day is always the sum of the balances on screen, so the chart
+ * and the wallets below it can't disagree while one of the two is still refetching.
+ */
+export function useAssetHistory({ enabled = true } = {}) {
+  const accounts = useAccounts().data;
+  return useQuery({
+    queryKey: accountKeys.history,
+    queryFn: () => fetchData<AssetHistory>("asset-history"),
+    staleTime: 60 * 1000, // 1 menit
+    enabled,
+    select: (history) => {
+      if (!accounts || history.all.length === 0) return history;
+      return {
+        ...history,
+        all: [...history.all.slice(0, -1), sumBalance(accounts)],
+        free: [...history.free.slice(0, -1), sumBalance(accounts.filter((a) => !a.is_allocated))],
+      };
+    },
   });
 }
 
@@ -98,6 +124,7 @@ export function useDeleteAccount() {
     },
     onSuccess: () => {
       toast.success("Dompet berhasil dihapus", { duration: 1500 });
+      queryClient.invalidateQueries({ queryKey: accountKeys.history });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
     },

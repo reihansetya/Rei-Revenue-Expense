@@ -6,6 +6,7 @@ import { loadPayday } from "@/lib/payday";
 import {
   loadAccountLastUsed,
   loadAccounts,
+  loadAssetHistory,
   loadBills,
   loadCategories,
   loadCategoryUsage,
@@ -17,6 +18,7 @@ type Loader = (supabase: SupabaseClient, userId: string, params: URLSearchParams
 
 const LOADERS: Record<DataResource, Loader> = {
   accounts: loadAccounts,
+  "asset-history": (supabase) => loadAssetHistory(supabase),
   bills: loadBills,
   categories: loadCategories,
   "category-usage": loadCategoryUsage,

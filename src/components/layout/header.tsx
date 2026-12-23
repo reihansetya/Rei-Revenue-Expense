@@ -17,9 +17,11 @@ import {
 import { logout } from "@/app/(auth)/actions";
 import { Settings, LogOut, User } from "lucide-react";
 
+// Pages with their own title bar on phones; theme and account are under "Lainnya" there
+const OWN_BAR_PAGES = ["/transactions", "/accounts", "/accounts/history"];
+
 export function Header() {
-  // Transaksi has its own title bar on phones; theme and account are under "Lainnya" there
-  const hasOwnBar = usePathname() === "/transactions";
+  const hasOwnBar = OWN_BAR_PAGES.includes(usePathname());
   return (
     <header
       className={cn(

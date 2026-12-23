@@ -18,10 +18,12 @@ import {
 } from "lucide-react";
 import { cn, splitAccounts, sumBalance } from "@/lib/utils";
 import { AccountFormDialog } from "./account-form-dialog";
+import { AssetCard } from "./asset-card";
 import { UpdateBalanceDialog } from "./update-balance-dialog";
 import { UpdateWalletBalanceDialog } from "./update-wallet-balance-dialog";
 import { toast } from "sonner";
 import { FormattedCurrency } from "@/components/ui/formatted-currency";
+import { HideNominalToggle } from "@/components/ui/hide-nominal-toggle";
 import { AccountLogo } from "@/components/account-logo";
 import {
   StackedCard,
@@ -140,7 +142,7 @@ function WalletBreakdown({ cash, digital }: { cash: number; digital: number }) {
   ];
 
   return (
-    <span className="block w-full space-y-2">
+    <span className="flex w-full flex-col gap-2">
       <span
         role="img"
         aria-label={`Tunai ${cashPct}%, Bank & E-Wallet ${digitalPct}%`}
@@ -161,8 +163,17 @@ function WalletBreakdown({ cash, digital }: { cash: number; digital: number }) {
           <span className="w-full rounded-full bg-muted" />
         )}
       </span>
+      {/* Phones: both parts on one line under the bar */}
+      <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground md:hidden">
+        {rows.map((row) => (
+          <span key={row.label}>
+            {row.label}{" "}
+            <FormattedCurrency amount={row.amount} className="font-semibold text-foreground" />
+          </span>
+        ))}
+      </span>
       {rows.map((row) => (
-        <span key={row.label} className="flex items-center gap-2 text-xs">
+        <span key={row.label} className="flex items-center gap-2 text-xs max-md:hidden">
           <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", row.dot)} />
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{row.label}</span>
           <FormattedCurrency amount={row.amount} className="font-medium text-foreground" />
@@ -456,7 +467,22 @@ export function AccountsList({
           {/* Title row; lives here because the add dialog's state does */}
           {/* The button shares a line with the title only, so the subtitle gets the full width
               instead of being squeezed into two lines beside the button on phones */}
-          <div>
+          {/* Phones: this is the top bar, as on Transaksi (the layout's own one is hidden) */}
+          <div className="-mb-2 flex items-center justify-between gap-3 md:hidden">
+            <h1 className="min-w-0 text-2xl font-bold tracking-tight">Dompet</h1>
+            <div className="flex shrink-0 items-center gap-2 [&>button:first-child]:size-11 [&>button:first-child_svg]:size-5">
+              <HideNominalToggle />
+              <button
+                type="button"
+                onClick={() => setDialogOpen(true)}
+                aria-label="Tambah dompet"
+                className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <Plus className="size-6" aria-hidden />
+              </button>
+            </div>
+          </div>
+          <div className="max-md:hidden">
             <div className="flex items-center justify-between gap-3">
               <h1 className="min-w-0 text-2xl font-bold tracking-tight">Kelola Dompet</h1>
               <Button onClick={() => setDialogOpen(true)} size="sm" className="shrink-0">
@@ -470,7 +496,7 @@ export function AccountsList({
           </div>
 
           <div className="flex flex-col gap-3">
-            {/* Phones: hero, Dompet full width, then Dana Teralokasi beside Investasi (Investasi
+            {/* Phones: Total aset, Dompet full width, then Dana Teralokasi beside Investasi (Investasi
                 spans the row alone when nothing is allocated). lg: hero on its own row, the tiles
                 in one row below. xl: hero and tiles in a single row. Dana Teralokasi stays out of
                 every total and only shows when something is flagged. */}
@@ -482,10 +508,17 @@ export function AccountsList({
                   : "grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))]",
               )}
             >
-              {/* Total Saldo hero */}
+              {/* Phones: every asset, with its history */}
+              <AssetCard
+                total={totalBalance + allocatedBalance}
+                freeTotal={totalBalance}
+                hasAllocated={hasAllocated}
+              />
+
+              {/* Total Saldo hero, from md */}
               <section
                 className={cn(
-                  "flex flex-col rounded-2xl border border-teal-500/25 bg-linear-to-br from-teal-500/10 via-card to-violet-500/15 p-5 shadow-sm dark:border-teal-400/20 dark:from-teal-500/15 dark:to-violet-600/25",
+                  "flex flex-col max-md:hidden rounded-2xl border border-teal-500/25 bg-linear-to-br from-teal-500/10 via-card to-violet-500/15 p-5 shadow-sm dark:border-teal-400/20 dark:from-teal-500/15 dark:to-violet-600/25",
                   hasAllocated ? "col-span-2 lg:col-span-3 xl:col-span-1" : "col-span-2 xl:col-span-1",
                 )}
               >
@@ -558,7 +591,13 @@ export function AccountsList({
                   iconClassName="bg-amber-500/15 text-amber-600 ring-amber-500/30 dark:text-amber-300"
                   label="Dana Teralokasi"
                   amount={allocatedBalance}
-                  note={`${allocatedAccounts.length} akun · di luar total`}
+                  note={
+                    <>
+                      {allocatedAccounts.length} akun
+                      {/* Total aset on phones does include it */}
+                      <span className="max-md:hidden"> · di luar total</span>
+                    </>
+                  }
                   active={activeFilter === "allocated"}
                   onSelect={() => toggleFilter("allocated")}
                 />

@@ -1,5 +1,6 @@
 export type DataResource =
   | "accounts"
+  | "asset-history"
   | "bills"
   | "categories"
   | "category-usage"

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Account, Bill, Category } from "@/types";
+import type { AssetHistory } from "./asset-history";
 import { addDays } from "./cycle";
 import { todayWIB } from "./utils";
 import type { LastUsedByType } from "./wallet-order";
@@ -20,6 +21,13 @@ export async function loadAccounts(supabase: SupabaseClient, userId: string): Pr
     .order("created_at", { ascending: false });
   if (error) fail("accounts", error);
   return data;
+}
+
+/** Daily asset totals (get_asset_history, catatan/migrations/asset-history.sql). */
+export async function loadAssetHistory(supabase: SupabaseClient): Promise<AssetHistory> {
+  const { data, error } = await supabase.rpc("get_asset_history");
+  if (error) fail("asset history", error);
+  return data as AssetHistory;
 }
 
 export async function loadCategories(supabase: SupabaseClient, userId: string): Promise<Category[]> {

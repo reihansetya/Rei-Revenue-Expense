@@ -45,7 +45,7 @@ const morePages = [
   { name: "Pengaturan", href: "/settings", icon: Settings },
 ];
 
-// The Transaksi page has no top bar on phones, so theme and sign-out are reachable here too
+// Transaksi and Dompet have no shared top bar on phones, so theme and sign-out are reachable here too
 const themes = [
   { value: "light", label: "Terang", icon: Sun },
   { value: "dark", label: "Gelap", icon: Moon },
@@ -121,7 +121,8 @@ export function BottomNav() {
         {/* Featured Dompet button - floating above */}
         {(() => {
           const featured = navigation.find((n) => n.featured)!;
-          const isActive = pathname === featured.href;
+          // Also on the pages below it, e.g. /accounts/history
+          const isActive = pathname === featured.href || pathname.startsWith(`${featured.href}/`);
           return (
             <Link
               href={featured.href}

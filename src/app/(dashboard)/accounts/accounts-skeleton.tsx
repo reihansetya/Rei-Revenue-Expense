@@ -1,12 +1,20 @@
 import { Skeleton } from "@/components/ui/skeleton"
 
-// Mirrors the Dompet page: title, Total Saldo hero + summary tiles (one row from xl),
+// Mirrors the Dompet page: title, Total aset (phones) or Total Saldo + summary tiles (one row from xl),
 // filter tabs, then the stacked cards
 export function AccountsSkeleton() {
   return (
     <div className="flex flex-col gap-6 md:max-w-2xl lg:max-w-6xl">
+      {/* Phones: title, hide amounts and add */}
+      <div className="-mb-2 flex h-12 items-center justify-between md:hidden">
+        <Skeleton className="h-8 w-28" />
+        <div className="flex items-center gap-2">
+          <Skeleton className="size-11 rounded-full" />
+          <Skeleton className="size-12 rounded-full" />
+        </div>
+      </div>
       {/* Title + Tambah Dompet on one line, subtitle below */}
-      <div>
+      <div className="max-md:hidden">
         <div className="flex items-center justify-between gap-3">
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-8 w-28 shrink-0" />
@@ -16,8 +24,19 @@ export function AccountsSkeleton() {
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
+          {/* Total aset with its chart, on phones */}
+          <div className="col-span-2 rounded-2xl border px-4 pt-3 md:hidden">
+            <Skeleton className="mt-2 h-5 w-32" />
+            <Skeleton className="mt-4 h-8 w-52" />
+            <Skeleton className="mt-2 h-4 w-44" />
+            <Skeleton className="mt-4 h-[164px] rounded-xl" />
+            <Skeleton className="mt-1 h-10 rounded-xl" />
+            <div className="mt-1.5 flex h-13 items-center border-t">
+              <Skeleton className="h-4 w-28" />
+            </div>
+          </div>
           {/* Total Saldo hero */}
-          <div className="col-span-2 lg:col-span-3 xl:col-span-1 rounded-2xl border p-5 space-y-3">
+          <div className="max-md:hidden col-span-2 lg:col-span-3 xl:col-span-1 rounded-2xl border p-5 space-y-3">
             <Skeleton className="h-4 w-24" />
             <Skeleton className="h-8 w-48" />
             <Skeleton className="h-2 w-full rounded-full" />
@@ -47,7 +66,7 @@ export function AccountsSkeleton() {
                 <div className="space-y-2">
                   <Skeleton className="h-1.5 w-full rounded-full lg:hidden" />
                   <Skeleton className="h-3 w-full" />
-                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-full max-md:hidden" />
                 </div>
               )}
             </div>
