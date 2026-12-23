@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/cycle.test.ts src/lib/dashboard-data.test.ts src/lib/transaction-habits.test.ts src/lib/wallet-order.test.ts src/lib/transfer-routes.test.ts src/lib/telegram/parser/keywords.test.ts",
+    "test": "tsx --test src/lib/cycle.test.ts src/lib/dashboard-data.test.ts src/lib/transaction-habits.test.ts src/lib/wallet-order.test.ts src/lib/transfer-routes.test.ts src/lib/transaction-filter.test.ts src/lib/transactions.test.ts src/lib/telegram/parser/keywords.test.ts",
     "bot": "tsx --env-file=.env scripts/telegram-bot.ts",
     "dev:bot": "tsx --env-file=.env --watch scripts/telegram-bot.ts"
   },

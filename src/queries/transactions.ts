@@ -106,6 +106,7 @@ export function filtersToQueryParams(filters: FilterState) {
     endDate,
     categoryId: filters.categoryIds,
     accountId: filters.accountIds,
+    wholeType: filters.wholeType,
   };
 }
 
@@ -231,7 +232,7 @@ export function useDeleteTransaction() {
           queryClient.setQueryData(queryKey, data);
         });
       }
-      // Refetch too: with delete-undo the snapshot may already lack the row
+      // Refetch too: the row may really be gone (deleted in another tab or by the bot)
       queryClient.invalidateQueries({ queryKey: transactionKeys.all });
       toast.error("Gagal menghapus transaksi", { closeButton: true });
     },

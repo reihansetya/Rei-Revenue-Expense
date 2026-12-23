@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Plus } from "lucide-react";
 import { TransactionFormDialog } from "@/app/(dashboard)/transactions/transaction-form-dialog";
 import type { LoadState } from "@/app/(dashboard)/transactions/transaction-form/transaction-form-sheet";
@@ -118,6 +119,8 @@ function QuickAddDrawer({
 // Desktop uses the sidebar button instead.
 export function QuickAddButton() {
   const { open } = useQuickAdd();
+  // Transaksi has its own "+" at the top; a second one here would cover the amounts
+  if (usePathname() === "/transactions") return null;
   return (
     <button
       type="button"

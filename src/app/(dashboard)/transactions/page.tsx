@@ -62,7 +62,8 @@ export default async function TransactionsPage({
 
   return (
     <div className="flex flex-col gap-4 w-full overflow-x-hidden">
-      <div className="flex items-center justify-between">
+      {/* Phones: the title is part of the list's own toolbar */}
+      <div className="flex items-center justify-between max-md:hidden">
         <h1 className="text-2xl font-bold tracking-tight">Transaksi</h1>
       </div>
       <TransactionsList

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTheme } from "next-themes";
+import { logout } from "@/app/(auth)/actions";
 import { cn } from "@/lib/utils";
 import {
   Home,
@@ -15,6 +17,10 @@ import {
   CalendarClock,
   Tags,
   Settings,
+  Sun,
+  Moon,
+  Monitor,
+  LogOut,
 } from "lucide-react";
 import {
   Sheet,
@@ -39,8 +45,17 @@ const morePages = [
   { name: "Pengaturan", href: "/settings", icon: Settings },
 ];
 
+// The Transaksi page has no top bar on phones, so theme and sign-out are reachable here too
+const themes = [
+  { value: "light", label: "Terang", icon: Sun },
+  { value: "dark", label: "Gelap", icon: Moon },
+  { value: "system", label: "Sistem", icon: Monitor },
+];
+
 export function BottomNav() {
   const pathname = usePathname();
+  // Only read inside the sheet, which never renders on the server
+  const { theme, setTheme } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
   const isMoreActive = morePages.some((page) => page.href === pathname);
 
@@ -170,6 +185,45 @@ export function BottomNav() {
                 </Link>
               );
             })}
+          </div>
+          <div className="flex flex-col gap-2 border-t px-4 pt-4">
+            <p id="theme-label" className="text-xs font-medium text-muted-foreground">
+              Tema
+            </p>
+            <div
+              role="group"
+              aria-labelledby="theme-label"
+              className="grid grid-cols-3 gap-1 rounded-xl border bg-muted/50 p-1"
+            >
+              {themes.map((option) => {
+                const isActive = theme === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setTheme(option.value)}
+                    className={cn(
+                      "flex h-11 items-center justify-center gap-2 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      isActive
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <option.icon className="h-4 w-4" aria-hidden />
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <LogOut className="h-4 w-4" aria-hidden />
+              Keluar
+            </button>
           </div>
         </SheetContent>
       </Sheet>

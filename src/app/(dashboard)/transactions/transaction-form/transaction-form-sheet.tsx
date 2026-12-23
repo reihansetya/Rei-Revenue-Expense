@@ -547,8 +547,8 @@ function FormBody({
                   key={i}
                   aria-hidden
                   className={cn(
-                    "h-19 shrink-0 animate-pulse rounded-2xl bg-muted",
-                    isDesktop ? "h-20" : "w-23.5",
+                    "h-21 shrink-0 animate-pulse rounded-2xl bg-muted",
+                    !isDesktop && "flex-[1_0_--spacing(23.5)]",
                   )}
                 />
               ))
@@ -563,9 +563,10 @@ function FormBody({
                     aria-keyshortcuts={isDesktop ? `Alt+${i + 1}` : undefined}
                     onClick={() => pickWallet(account.id)}
                     className={cn(
-                      "relative flex shrink-0 flex-col justify-between rounded-2xl border-[1.5px] p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      // Phone: as wide as the name needs (within limits); the row scrolls sideways
-                      isDesktop ? "h-20 min-w-0" : "h-19 max-w-38 min-w-23.5",
+                      "relative flex h-21 shrink-0 flex-col justify-between rounded-2xl border-[1.5px] p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      // Phone: equal cards that fill the row, wider if the name needs it (within
+                      // limits, see the name); when they do not fit the row scrolls sideways
+                      isDesktop ? "min-w-0" : "min-w-max flex-[1_0_--spacing(23.5)]",
                       isSelected
                         ? "border-emerald-500 bg-emerald-500/12"
                         : "border-border bg-muted/50 hover:bg-muted",
@@ -578,15 +579,17 @@ function FormBody({
                     )}
                     <span className="flex min-w-0 items-center gap-1.5">
                       <WalletTile account={account} className="size-6.5 rounded-lg text-[10px]" />
-                      <span className="truncate text-[13px] font-semibold">{account.name}</span>
+                      <span className={cn("truncate text-[13px] font-semibold", !isDesktop && "max-w-24.5")}>
+                        {account.name}
+                      </span>
                     </span>
                     <span className="min-w-0">
                       <Nominal
                         value={Number(account.balance)}
                         format="rupiah-short"
-                        className="block truncate text-xs font-semibold"
+                        className="block truncate text-xs leading-tight font-semibold"
                       />
-                      <span className="block truncate text-[10px] text-muted-foreground">
+                      <span className="block truncate text-[10px] leading-tight text-muted-foreground">
                         {at
                           ? lastUsedLabel(at)
                           : // Unknown is not "belum dipakai": keep the line, say nothing
@@ -606,8 +609,8 @@ function FormBody({
             onClick={() => setView("wallet")}
             aria-label={`Semua dompet, ${moreWallets} lainnya`}
             className={cn(
-              "flex shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-muted-foreground/40 text-xs font-semibold text-foreground/85 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              isDesktop ? "h-20" : "mt-1.5 h-19 w-16.5",
+              "flex h-21 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-muted-foreground/40 text-xs font-semibold text-foreground/85 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              !isDesktop && "mt-1.5 w-16.5",
             )}
           >
             <MoreHorizontal className="size-4.5" aria-hidden />

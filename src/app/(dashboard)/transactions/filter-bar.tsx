@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Search, Plus, Calendar, Check, ChevronDown, Download, Loader2 } from "lucide-react";
-import { Account, Category } from "@/types";
+import { Account, Category, CategoryType } from "@/types";
 import { DateRangePicker } from "./date-range-picker";
 import {
   Popover,
@@ -46,6 +46,9 @@ export interface FilterState {
   period: string;
   customStartDate?: string;
   customEndDate?: string;
+  // Phone filter panel only: all of this type, plus the categoryIds of the other type
+  // (see lib/transaction-filter.ts)
+  wholeType?: CategoryType;
 }
 
 const DEBOUNCE_DELAY = 300;
@@ -114,6 +117,11 @@ export function FilterBar({
 
     if (key === "type") {
       newFilters.categoryIds = [];
+    }
+
+    // Set on the phone layout and not shown here: must not outlive a new choice
+    if (key === "type" || key === "categoryIds") {
+      newFilters.wholeType = undefined;
     }
 
     if (key === "period" && (value as string) !== "custom") {

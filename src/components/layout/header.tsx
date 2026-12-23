@@ -2,6 +2,8 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
 import { ModeToggle } from "@/components/mode-toggle";
 import { HideNominalToggle } from "@/components/ui/hide-nominal-toggle";
 import {
@@ -16,8 +18,15 @@ import { logout } from "@/app/(auth)/actions";
 import { Settings, LogOut, User } from "lucide-react";
 
 export function Header() {
+  // Transaksi has its own title bar on phones; theme and account are under "Lainnya" there
+  const hasOwnBar = usePathname() === "/transactions";
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b bg-background px-4 sm:static sm:h-auto sm:border-0 sm:bg-transparent sm:px-6">
+    <header
+      className={cn(
+        "sticky top-0 z-30 flex h-14 items-center gap-4 border-b bg-background px-4 sm:static sm:h-auto sm:border-0 sm:bg-transparent sm:px-6",
+        hasOwnBar && "max-md:hidden",
+      )}
+    >
       {/* Mobile: Logo on left (no hamburger) */}
       <Link
         href="/"

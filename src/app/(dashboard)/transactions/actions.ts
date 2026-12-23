@@ -16,7 +16,11 @@ type TransactionFilters = {
   endDate?: string;
   categoryId?: string | string[];
   accountId?: string | string[];
+  // Every transaction of this type, plus those in categoryId (which are of the other type)
+  wholeType?: string;
 };
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 // The filtered, newest-first query shared by the list and the CSV export, so both always agree
 function filteredTransactions(
@@ -49,7 +53,14 @@ function filteredTransactions(
     query = query.lte("date", filters.endDate);
   }
 
-  if (Array.isArray(filters?.categoryId) && filters.categoryId.length > 0) {
+  if (filters?.wholeType === "expense" || filters?.wholeType === "income") {
+    // .or() takes raw filter text, so only real ids may go into it
+    const ids = [filters.categoryId ?? []].flat().filter((id) => UUID.test(id));
+    query =
+      ids.length > 0
+        ? query.or(`type.eq.${filters.wholeType},category_id.in.(${ids.join(",")})`)
+        : query.eq("type", filters.wholeType);
+  } else if (Array.isArray(filters?.categoryId) && filters.categoryId.length > 0) {
     query = query.in("category_id", filters.categoryId);
   } else if (typeof filters?.categoryId === "string" && filters.categoryId !== "all") {
     query = query.eq("category_id", filters.categoryId);
@@ -279,40 +290,16 @@ export async function deleteTransaction(id: string) {
 
   if (!user) return { error: "Sesi berakhir, silakan masuk lagi" };
 
-  // Get transaction first to reverse balance
-  const { data: transaction } = await supabase
-    .from("transactions")
-    .select("*")
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .single();
-
-  if (!transaction) return { error: "Transaksi tidak ditemukan" };
-
-  // Reverse the balance change
-  if (transaction.account_id) {
-    if (transaction.type === "expense") {
-      await supabase.rpc("increment_balance", {
-        account_id: transaction.account_id,
-        amount: transaction.amount,
-      });
-    } else if (transaction.type === "income") {
-      await supabase.rpc("increment_balance", {
-        account_id: transaction.account_id,
-        amount: -transaction.amount,
-      });
-    }
-  }
-
-  const { error } = await supabase
-    .from("transactions")
-    .delete()
-    .eq("id", id)
-    .eq("user_id", user.id);
+  // Deletes the row and gives the money back to the wallet in one database transaction, so
+  // the balance can never be half updated (catatan/migrations/delete-transaction.sql)
+  const { data: deleted, error } = await supabase.rpc("delete_transaction", { p_id: id });
 
   if (error) {
-    return { error: error.message };
+    console.error("Error deleting transaction:", error);
+    return { error: "Gagal menghapus transaksi" };
   }
+
+  if (!deleted) return { error: "Transaksi tidak ditemukan" };
 
   revalidatePath("/transactions");
   revalidatePath("/bills");

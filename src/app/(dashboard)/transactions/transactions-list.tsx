@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Account, Category } from "@/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,14 @@ import { FormattedCurrency } from "@/components/ui/formatted-currency";
 import { TransactionFormDialog } from "./transaction-form-dialog";
 import { useQuickAdd } from "@/components/layout/quick-add-button";
 import { FilterBar, FilterState } from "./filter-bar";
-import { TransactionsListSkeleton } from "./transactions-skeleton";
+import { MobileToolbar } from "./mobile-toolbar";
+import { ActiveFilterChips } from "./active-filter-chips";
+import { FilterSheet } from "./filter-sheet";
+import { TransactionDayCard, type DayGroup } from "./transaction-day-card";
+import { TransactionDetailSheet } from "./transaction-detail-sheet";
+import { DeleteTransactionDialog } from "./delete-transaction-dialog";
+import { DayCardsSkeleton, TransactionsListSkeleton } from "./transactions-skeleton";
+import { EMPTY_SELECTION, applySelection, filterChips, removeChip } from "@/lib/transaction-filter";
 import { format, parseISO, subDays } from "date-fns";
 import { todayWIB } from "@/lib/utils";
 import { id as localeId } from "date-fns/locale";
@@ -35,16 +42,6 @@ const DEFAULT_FILTERS: FilterState = {
   accountIds: [],
   period: "current",
 };
-
-// How long "Urungkan" stays available after deleting
-const UNDO_MS = 5000;
-
-interface DayGroup {
-  date: string;
-  items: TransactionWithRelations[];
-  income: number;
-  expense: number;
-}
 
 // The list is already sorted by date (newest first), so a day's rows are adjacent
 function groupByDate(transactions: TransactionWithRelations[]): DayGroup[] {
@@ -175,34 +172,54 @@ export function TransactionsList({
     currentFilters === DEFAULT_FILTERS ? initialTransactions : undefined,
   );
   const { mutate: deleteTransaction } = useDeleteTransaction();
+  const transactions = data?.pages.flat() ?? [];
+  const groups = groupByDate(transactions);
 
-  // Delete with undo: a deleted row is hidden at once and only sent to the server
-  // after UNDO_MS, unless "Urungkan" is tapped first.
-  const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const deleteTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  // Phones: the tapped row's detail sheet and the filter panel. The transactions stay set
+  // while their sheet or dialog closes, so it can animate out.
+  const [detail, setDetail] = useState<TransactionWithRelations | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [deleting, setDeleting] = useState<TransactionWithRelations | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const transactions = (data?.pages.flat() ?? []).filter(
-    (t) => !pendingDeleteIds.has(t.id),
-  );
+  // The phone toolbar and the desktop bar are both in the page (CSS shows one) and each keeps
+  // some state of its own: a change in one remounts the other, so rotating a tablet never
+  // shows old filters.
+  const [toolbarKey, setToolbarKey] = useState(0);
+  const [filterBarKey, setFilterBarKey] = useState(0);
 
-  // Leaving the page must not drop a delete the user already made: run pending ones now
-  useEffect(() => {
-    const timers = deleteTimers.current;
-    return () => {
-      timers.forEach((timer, id) => {
-        clearTimeout(timer);
-        deleteTransaction(id);
-      });
-      timers.clear();
-    };
-  }, [deleteTransaction]);
-
-  // Handle filter change
+  // Desktop filter bar
   const handleFilterChange = (filters: FilterState) => {
     setCurrentFilters(filters);
+    setToolbarKey((key) => key + 1);
   };
+
+  // Phone toolbar, chips and filter panel. An updater, because a delayed search must not
+  // bring back filters changed in the meantime.
+  const updateFilters = (update: (prev: FilterState) => FilterState) => {
+    setCurrentFilters(update);
+    setFilterBarKey((key) => key + 1);
+  };
+
+  const chips = filterChips(currentFilters, categories, accounts);
+
+  function openEdit(transaction: TransactionWithRelations) {
+    setEditingTransaction(transaction);
+    setEditOpen(true);
+  }
+
+  function askDelete(transaction: TransactionWithRelations) {
+    setDeleting(transaction);
+    setDeleteOpen(true);
+  }
+
+  // The hook removes the row at once, and restores it with an error if the delete fails
+  function confirmDelete(id: string) {
+    setDeleteOpen(false);
+    setDetailOpen(false);
+    deleteTransaction(id);
+  }
 
   // Every row matching the current filters (not just the loaded pages), as a CSV download
   async function handleExport() {
@@ -239,60 +256,73 @@ export function TransactionsList({
     }
   }
 
-  function setPending(id: string, pending: boolean) {
-    setPendingDeleteIds((prev) => {
-      const next = new Set(prev);
-      if (pending) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
-
-  function handleDelete(id: string) {
-    if (deleteTimers.current.has(id)) return;
-    setPending(id, true);
-
-    const timer = setTimeout(() => {
-      deleteTimers.current.delete(id);
-      // On failure the hook restores the row and shows an error
-      deleteTransaction(id, { onSettled: () => setPending(id, false) });
-    }, UNDO_MS);
-    deleteTimers.current.set(id, timer);
-
-    toast("Transaksi dihapus", {
-      duration: UNDO_MS,
-      action: {
-        label: "Urungkan",
-        onClick: () => {
-          clearTimeout(deleteTimers.current.get(id));
-          deleteTimers.current.delete(id);
-          setPending(id, false);
-        },
-      },
-    });
-  }
-
   return (
     <div className="flex flex-col gap-4 w-full overflow-hidden">
-      {/* Filter Bar */}
-      <FilterBar
-        accounts={accounts}
-        categories={categories}
-        monthOptions={monthOptions}
-        initialFilters={currentFilters}
-        onFilterChange={handleFilterChange}
-        onAddClick={quickAdd.open}
-        onExportClick={handleExport}
-        exporting={exporting}
-      />
+      {/* Phones */}
+      <div className="flex flex-col gap-3 md:hidden">
+        <MobileToolbar
+          key={toolbarKey}
+          filters={currentFilters}
+          monthOptions={monthOptions}
+          activeCount={chips.length}
+          onSearch={(search) => updateFilters((prev) => ({ ...prev, search }))}
+          onPeriod={(period) => updateFilters((prev) => ({ ...prev, ...period }))}
+          onFilterClick={() => setFilterOpen(true)}
+          onAddClick={quickAdd.open}
+          onExportClick={handleExport}
+          exporting={exporting}
+        />
+        <ActiveFilterChips
+          chips={chips}
+          accounts={accounts}
+          onRemove={(chip) => updateFilters((prev) => removeChip(prev, chip, categories))}
+          onReset={() => updateFilters((prev) => applySelection(prev, EMPTY_SELECTION))}
+        />
+      </div>
+
+      {/* Desktop */}
+      <div className="hidden md:block">
+        <FilterBar
+          key={filterBarKey}
+          accounts={accounts}
+          categories={categories}
+          monthOptions={monthOptions}
+          initialFilters={currentFilters}
+          onFilterChange={handleFilterChange}
+          onAddClick={quickAdd.open}
+          onExportClick={handleExport}
+          exporting={exporting}
+        />
+      </div>
 
       {/* Loading State */}
       {isLoading ? (
-        <TransactionsListSkeleton count={5} />
+        <>
+          <DayCardsSkeleton className="md:hidden" />
+          <div className="hidden md:block">
+            <TransactionsListSkeleton count={5} />
+          </div>
+        </>
       ) : (
         <div className="space-y-2">
-          {groupByDate(transactions).map((group) => (
-            <section key={group.date} className="space-y-2">
+          {/* Phones: one card per day */}
+          <div className="flex flex-col gap-3 md:hidden">
+            {groups.map((group, i) => (
+              <TransactionDayCard
+                key={group.date}
+                group={group}
+                complete={!hasNextPage || i < groups.length - 1}
+                onOpen={(transaction) => {
+                  setDetail(transaction);
+                  setDetailOpen(true);
+                }}
+                onDelete={askDelete}
+              />
+            ))}
+          </div>
+
+          {groups.map((group) => (
+            <section key={group.date} className="space-y-2 max-md:hidden">
               {/* Day header: label + that day's totals (only the loaded rows) */}
               <div className="flex items-center justify-between gap-2 px-1 pt-2">
                 <h3 className="text-xs font-semibold text-muted-foreground">
@@ -322,11 +352,8 @@ export function TransactionsList({
                 <TransactionRow
                   key={transaction.id}
                   transaction={transaction}
-                  onEdit={() => {
-                    setEditingTransaction(transaction);
-                    setEditOpen(true);
-                  }}
-                  onDelete={() => handleDelete(transaction.id)}
+                  onEdit={() => openEdit(transaction)}
+                  onDelete={() => askDelete(transaction)}
                 />
               ))}
             </section>
@@ -359,6 +386,34 @@ export function TransactionsList({
           )}
         </div>
       )}
+
+      <FilterSheet
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        filters={currentFilters}
+        categories={categories}
+        accounts={accounts}
+        onApply={(selection) => updateFilters((prev) => applySelection(prev, selection))}
+      />
+
+      <TransactionDetailSheet
+        transaction={detail}
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        accounts={accounts}
+        onEdit={() => {
+          setDetailOpen(false);
+          if (detail) openEdit(detail);
+        }}
+        onDelete={() => detail && askDelete(detail)}
+      />
+
+      <DeleteTransactionDialog
+        transaction={deleting}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        onConfirm={confirmDelete}
+      />
 
       {/* Stays mounted with the last edited row so the drawer can animate out */}
       {editingTransaction && (
