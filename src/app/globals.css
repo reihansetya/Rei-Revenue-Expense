@@ -84,6 +84,9 @@
   --flow-invest: #8b5cf6;
   --flow-invest-fg: #6d28d9;
   --flow-invest-soft: #ede9fe;
+  /* Loading placeholders: opaque (some overlap), visible on cards and on muted strips */
+  --skeleton: oklch(0.925 0 0);
+  --skeleton-glow: oklch(0.975 0 0);
   --balance-cash: #404040;
   --balance-digital: #0ea5e9;
   --balance-digital-fg: #0369a1;
@@ -138,6 +141,8 @@
   --flow-invest: #a78bfa;
   --flow-invest-fg: #c4b5fd;
   --flow-invest-soft: #221b36;
+  --skeleton: oklch(0.285 0 0);
+  --skeleton-glow: oklch(0.38 0 0);
   --balance-cash: #fafafa;
   --balance-digital: #38bdf8;
   --balance-digital-fg: #7dd3fc;
@@ -201,24 +206,41 @@
   stroke: var(--border);
 }
 
+/* The light band moves left to right by exactly one tile (2x the width), so the loop has no jump */
 @keyframes shimmer {
-  0% {
-    background-position: -200% 0;
+  from {
+    background-position: 100% 0;
   }
-  100% {
-    background-position: 200% 0;
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes shimmer-fade {
+  50% {
+    opacity: 0.5;
   }
 }
 
 .animate-shimmer {
-  animation: shimmer 1.5s ease-in-out infinite;
+  animation: shimmer 1.5s linear infinite;
 }
 
+/* No sweeping light for people who turned motion off, only a soft fade */
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer {
+    animation: shimmer-fade 2s ease-in-out infinite;
+  }
+}
+
+/* The theme colors are oklch: use them as they are, hsl(var(--x)) is invalid and paints nothing */
 .bg-gradient-shimmer {
-  background: linear-gradient(
+  background-color: var(--skeleton);
+  background-image: linear-gradient(
     90deg,
-    hsl(var(--muted)) 0%,
-    hsl(var(--muted-foreground) / 0.08) 50%,
-    hsl(var(--muted)) 100%
+    var(--skeleton) 25%,
+    var(--skeleton-glow) 50%,
+    var(--skeleton) 75%
   );
+  background-size: 200% 100%;
 }

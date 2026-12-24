@@ -25,7 +25,6 @@ import type { FrequentTransaction } from "@/lib/transaction-habits";
 import { cn, todayWIB } from "@/lib/utils";
 import {
   TOP_CARD_COUNT,
-  canAutoSelect,
   entryDateLabel,
   groupWallets,
   lastUsedLabel,
@@ -252,16 +251,11 @@ function FormBody({
   const categoriesLoading =
     categoriesState === "loading" || (categoriesState === "ready" && usageLoading);
 
-  // The chosen wallet when it is still valid for this type (the edited transaction's own
-  // wallet always is), otherwise the wallet last used for this type
-  const chosen = accounts.find((a) => a.id === accountId);
-  const keepChosen =
-    !!chosen && (canAutoSelect(chosen, type) || chosen.id === transaction?.account_id);
-  const selectedAccount = keepChosen
-    ? chosen
-    : snapshot !== undefined
-      ? accounts.find((a) => a.id === groups.defaultId)
-      : undefined;
+  // The chosen wallet, otherwise the one last used for this type (never an allocated one:
+  // that money is only used when picked by hand)
+  const selectedAccount =
+    accounts.find((a) => a.id === accountId) ??
+    (snapshot !== undefined ? accounts.find((a) => a.id === groups.defaultId) : undefined);
 
   let walletCards = groups.topCards;
   if (selectedAccount && !walletCards.some((a) => a.id === selectedAccount.id)) {
@@ -272,7 +266,7 @@ function FormBody({
     groups.recent.length +
     groups.unused.length +
     groups.investment.length +
-    (type === "income" ? groups.allocated.length : 0);
+    groups.allocated.length;
   const moreWallets = Math.max(listedCount - walletCards.length, 0);
 
   // Most used (last 90 days) first; ties keep the alphabetical order (sort is stable)
@@ -358,8 +352,8 @@ function FormBody({
     setType(favorite.type);
     setCategoryId(favorite.categoryId ?? "");
     const favAccount = accounts.find((a) => a.id === favorite.accountId);
-    // A deleted wallet, or allocated money for an expense, falls back to the usual default
-    if (canAutoSelect(favAccount, favorite.type)) pickWallet(favAccount!.id);
+    // A deleted wallet falls back to the usual default
+    if (favAccount) pickWallet(favAccount.id);
     setAmount(favorite.amount);
     setDescription(favorite.description);
     setView("form");

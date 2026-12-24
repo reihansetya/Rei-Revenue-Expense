@@ -33,7 +33,7 @@ export interface WalletGroups<T> {
   /** Folded "Investasi (n)" group: every investment account for expenses,
    *  for income only those never used for income */
   investment: T[];
-  /** "Dana teralokasi": hidden for expenses, its own group for income */
+  /** "Dana teralokasi": its own group; can be picked, but never a card or the default */
   allocated: T[];
   /** The cards above the form: last used first, topped up by balance (cold start = by balance) */
   topCards: T[];
@@ -70,11 +70,6 @@ export function groupWallets<T extends WalletLike>(
 
   const topCards = [...recent, ...unused].slice(0, TOP_CARD_COUNT);
   return { recent, unused, investment, allocated, topCards, defaultId: topCards[0]?.id ?? null };
-}
-
-/** Allocated money is never picked for an expense by default (only income may go there). */
-export function canAutoSelect(account: WalletLike | undefined, type: EntryType): boolean {
-  return !!account && !(type === "expense" && account.is_allocated);
 }
 
 export function isLowBalance(account: Pick<WalletLike, "balance">): boolean {

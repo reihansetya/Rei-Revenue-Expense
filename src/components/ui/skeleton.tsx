@@ -8,7 +8,7 @@ function Skeleton({ className, variant = "default", ...props }: SkeletonProps) {
   return (
     <div
       className={cn(
-        "animate-shimmer bg-gradient-shimmer bg-size-[200%_100%]",
+        "animate-shimmer bg-gradient-shimmer",
         variant === "circular" && "rounded-full",
         variant === "rounded" && "rounded-lg",
         variant === "default" && "rounded-md",

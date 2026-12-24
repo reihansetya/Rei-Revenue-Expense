@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  canAutoSelect,
   entryDateLabel,
   groupWallets,
   isLowBalance,
@@ -74,16 +73,17 @@ test("cold start (no history, or the RPC failed) orders by balance", () => {
   }
 });
 
-test("no usable wallet gives no default", () => {
-  const groups = groupWallets([acc("d", { is_allocated: true })], {}, "expense");
-  assert.equal(groups.defaultId, null);
-});
-
-test("allocated money is never auto-selected for an expense", () => {
-  const deposito = acc("deposito", { is_allocated: true });
-  assert.equal(canAutoSelect(deposito, "expense"), false);
-  assert.equal(canAutoSelect(deposito, "income"), true);
-  assert.equal(canAutoSelect(undefined, "income"), false);
+test("allocated money can be picked but is never the default, even when last used", () => {
+  for (const type of ["expense", "income"] as const) {
+    const groups = groupWallets(
+      [acc("d", { is_allocated: true })],
+      { d: "2026-12-21T07:00:00.000Z" },
+      type,
+    );
+    assert.deepEqual(ids(groups.allocated), ["d"]);
+    assert.deepEqual(ids(groups.topCards), []);
+    assert.equal(groups.defaultId, null);
+  }
 });
 
 test("low balance is below Rp 1.000", () => {

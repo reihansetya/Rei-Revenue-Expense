@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, ChevronLeft, Lock, Search } from "lucide-react";
+import { Check, ChevronLeft, Search } from "lucide-react";
 import { Nominal } from "@/components/ui/formatted-currency";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,6 @@ export function WalletList({
   sections,
   lastUsed,
   dimLowBalance = true,
-  footnote,
   selectedId,
   onPick,
   onBack,
@@ -49,8 +48,6 @@ export function WalletList({
   lastUsed: LastUsedMap | null;
   // Grey out wallets under Rp 1.000 as "saldo hampir habis" (still selectable)
   dimLowBalance?: boolean;
-  // Lock line under the list, e.g. "2 dompet teralokasi disembunyikan untuk pengeluaran"
-  footnote?: string;
   selectedId: string;
   onPick: (accountId: string) => void;
   onBack: () => void;
@@ -258,18 +255,6 @@ export function WalletList({
             </div>
           );
         })}
-
-        {footnote && (
-          <p
-            className={cn(
-              "flex min-h-13 items-center gap-2 border-t text-xs text-muted-foreground",
-              variant === "sheet" ? "px-4" : "px-2.5",
-            )}
-          >
-            <Lock className="size-3.5 shrink-0" aria-hidden />
-            {footnote}
-          </p>
-        )}
       </div>
 
       {variant === "palette" && (
