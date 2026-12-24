@@ -4,8 +4,8 @@ import { WalletList, type WalletSection } from "@/components/entry-form/wallet-l
 import { groupWallets, type EntryType, type LastUsedMap } from "@/lib/wallet-order";
 import type { Account } from "@/types";
 
-// Every wallet for one transaction type: last used first, allocated money in its own
-// group, investments folded.
+// Every wallet for one transaction type: last used first, then investments and
+// allocated money, each folded.
 export function WalletPicker({
   variant,
   accounts,
@@ -27,8 +27,14 @@ export function WalletPicker({
   const sections: WalletSection[] = [
     { key: "recent", title: "Terakhir dipakai", items: groups.recent },
     { key: "unused", title: lastUsed ? "Belum pernah dipakai" : "Dompet", items: groups.unused },
-    { key: "allocated", title: "Teralokasi", items: groups.allocated },
     { key: "investment", title: "Investasi", items: groups.investment, folded: true },
+    {
+      key: "allocated",
+      title: "Teralokasi",
+      items: groups.allocated,
+      folded: true,
+      locked: true,
+    },
   ];
 
   return (

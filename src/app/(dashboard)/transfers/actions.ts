@@ -64,8 +64,8 @@ export async function getTransfers(filters?: {
 }
 
 /**
- * Recent routes and when each wallet last sent/received a transfer, for the transfer form.
- * The newest 100 transfers are plenty for a few route chips and the wallet order.
+ * When each wallet last sent/received a transfer, for the transfer form.
+ * The newest 100 transfers are plenty for the wallet order.
  */
 export async function getTransferHistory(): Promise<TransferHistory | null> {
   const supabase = await createClient();

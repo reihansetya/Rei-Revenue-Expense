@@ -25,11 +25,7 @@ import { useIsDesktop } from "@/hooks/use-media-query";
 import { formatRupiah } from "@/lib/format";
 import { GOLD_BRANDS } from "@/lib/gold";
 import { sessionDraft } from "@/lib/session-draft";
-import {
-  defaultTransferRoute,
-  groupTransferWallets,
-  type TransferHistory,
-} from "@/lib/transfer-routes";
+import { groupTransferWallets, type TransferHistory } from "@/lib/transfer-routes";
 import { cn, getTransferType, todayWIB } from "@/lib/utils";
 import { entryDateLabel, type LastUsedMap } from "@/lib/wallet-order";
 import { useCreateTransfer, useTransferHistory } from "@/queries/transfers";
@@ -122,10 +118,9 @@ function FormBody({
 
   const [initial] = useState(() => draftStore.read());
   const [amount, setAmount] = useState(initial?.amount ?? 0);
+  // Both start empty: the user picks the route, only a draft brings one back
   const [fromId, setFromId] = useState(initial?.fromId ?? "");
   const [toId, setToId] = useState(initial?.toId ?? "");
-  // Wallets chosen by hand or restored from a draft: the default route never replaces them
-  const [touched, setTouched] = useState(!!initial);
   const [goldGrams, setGoldGrams] = useState(initial?.goldGrams ?? "");
   const [date, setDate] = useState(initial?.date ?? todayWIB());
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -138,18 +133,12 @@ function FormBody({
   const fromCardRef = useRef<HTMLButtonElement>(null);
   const toCardRef = useRef<HTMLButtonElement>(null);
 
-  // Default route and wallet order are read once per opening and then frozen, so "Simpan & transfer
-  // lagi" doesn't reshuffle them. undefined = still loading.
+  // Wallet order is read once per opening and then frozen, so "Simpan & transfer lagi" doesn't
+  // reshuffle it. undefined = still loading.
   const historyQuery = useTransferHistory();
   const [snapshot, setSnapshot] = useState<TransferHistory | null | undefined>(undefined);
   if (snapshot === undefined && !historyQuery.isPending) {
-    const history = historyQuery.data ?? null;
-    setSnapshot(history);
-    if (!touched) {
-      const route = defaultTransferRoute(accounts, history?.routes ?? []);
-      setFromId(route.fromId);
-      setToId(route.toId);
-    }
+    setSnapshot(historyQuery.data ?? null);
   }
 
   const from = accounts.find((a) => a.id === fromId);
@@ -175,8 +164,8 @@ function FormBody({
         if (amount > 0) {
           draftStore.save({
             amount,
-            fromId: touched ? fromId : "",
-            toId: touched ? toId : "",
+            fromId,
+            toId,
             goldGrams,
             date,
             description,
@@ -202,24 +191,22 @@ function FormBody({
 
   function pickFrom(id: string) {
     // Picking the current destination as the source swaps the two
-    if (id === toId) setToId(fromId);
+    const nextToId = id === toId ? fromId : toId;
     setFromId(id);
-    setTouched(true);
+    setToId(nextToId);
     // No destination yet: go straight on to it
-    if (!toId) setView("to");
+    if (!nextToId) setView("to");
     else closePanel("from");
   }
 
   function pickTo(id: string) {
     setToId(id);
-    setTouched(true);
     closePanel("to");
   }
 
   function swap() {
     setFromId(toId);
     setToId(fromId);
-    setTouched(true);
   }
 
   function submit(addAnother: boolean) {
@@ -475,13 +462,15 @@ function FormBody({
     // Ke never offers the Dari wallet; Dari offers everything (picking Ke swaps the two)
     const groups = groupTransferWallets(accounts, lastUsed, side === "to" ? fromId : undefined);
     const sections: WalletSection[] = [
-      { key: "recent", title: "Terakhir dipakai", items: groups.recent },
+      { key: "wallet", title: "Dompet", items: groups.wallet },
+      { key: "investment", title: "Investasi", items: groups.investment, folded: true },
       {
-        key: "others",
-        title: groups.recent.length > 0 ? "Lainnya" : "Semua dompet",
-        items: groups.others,
+        key: "allocated",
+        title: "Teralokasi",
+        items: groups.allocated,
+        folded: true,
+        locked: true,
       },
-      { key: "allocated", title: "🔒 Teralokasi", items: groups.allocated },
     ];
     const other = side === "from" ? to : from;
     return (

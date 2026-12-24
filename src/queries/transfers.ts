@@ -7,7 +7,7 @@ export const transferKeys = {
   history: ["transfer-history"] as const,
 };
 
-// Recent routes and per-wallet last use for the transfer form. Fetched fresh each time the
+// Per-wallet last use for the transfer form. Fetched fresh each time the
 // form opens; the form snapshots the first answer so saving doesn't reshuffle it mid-entry.
 export function useTransferHistory(enabled = true) {
   return useQuery({

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, ChevronLeft, Search } from "lucide-react";
+import { Check, ChevronLeft, Lock, LockOpen, Search } from "lucide-react";
 import { Nominal } from "@/components/ui/formatted-currency";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,8 @@ export interface WalletSection {
   // Folded behind a "Title (n) Tampilkan ▾" row (opens by itself while searching or when it
   // holds the selected wallet)
   folded?: boolean;
+  // Folded group for Dana Teralokasi: amber with a padlock that opens along with the group
+  locked?: boolean;
 }
 
 // Wallets in groups, with search. On phones it replaces the form inside the sheet ("sheet");
@@ -233,6 +235,7 @@ export function WalletList({
               </div>
             );
           }
+          const LockIcon = section.open ? LockOpen : Lock;
           return (
             <div key={section.key} className="mt-1.5 border-t">
               <button
@@ -240,11 +243,15 @@ export function WalletList({
                 onClick={() => setOpened((o) => ({ ...o, [section.key]: !section.open }))}
                 aria-expanded={section.open}
                 className={cn(
-                  "flex w-full items-center justify-between text-[13px] font-semibold text-violet-600 hover:bg-muted/60 dark:text-violet-300",
+                  "flex w-full items-center justify-between text-[13px] font-semibold hover:bg-muted/60",
+                  section.locked
+                    ? "text-amber-600 dark:text-amber-300"
+                    : "text-violet-600 dark:text-violet-300",
                   variant === "sheet" ? "h-13 px-4" : "h-11 rounded-xl px-2.5",
                 )}
               >
-                <span>
+                <span className="flex items-center gap-2">
+                  {section.locked && <LockIcon className="size-4 shrink-0" aria-hidden />}
                   {section.title} ({section.total})
                 </span>
                 <span className="font-normal text-muted-foreground">
