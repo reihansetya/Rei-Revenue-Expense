@@ -48,6 +48,13 @@ import { WalletPicker } from "./wallet-picker";
 
 export type LoadState = "loading" | "error" | "ready";
 
+/** What a new transaction starts with when it is added for a given day */
+export interface EntryPreset {
+  date: string;
+  type: EntryType;
+  categoryId?: string;
+}
+
 export interface TransactionFormSheetProps {
   open: boolean;
   onClose: () => void;
@@ -60,6 +67,8 @@ export interface TransactionFormSheetProps {
   onRetry?: () => void;
   // Set to edit this transaction; left out to add a new one
   transaction?: TransactionWithRelations;
+  // Only when adding
+  preset?: EntryPreset;
   // "Lanjutkan" on the "Draft disimpan" toast: reopen the add form
   onResumeDraft?: () => void;
 }
@@ -80,6 +89,7 @@ export function TransactionFormSheet({
   categoriesState,
   onRetry,
   transaction,
+  preset,
   onResumeDraft,
 }: TransactionFormSheetProps) {
   const isDesktop = useIsDesktop();
@@ -99,8 +109,8 @@ export function TransactionFormSheet({
       onCloseRequest={handleCloseRequest}
     >
       <FormBody
-        // Another row opened while the last one is still animating out starts clean
-        key={transaction?.id ?? "new"}
+        // Another row or day opened while the last one is still animating out starts clean
+        key={transaction?.id ?? (preset ? `new:${preset.date}:${preset.type}:${preset.categoryId}` : "new")}
         ref={bodyRef}
         amountRef={amountRef}
         isDesktop={isDesktop}
@@ -111,6 +121,7 @@ export function TransactionFormSheet({
         categoriesState={categoriesState}
         onRetry={onRetry}
         transaction={transaction}
+        preset={preset}
         onResumeDraft={onResumeDraft}
       />
     </EntryDrawer>
@@ -167,9 +178,15 @@ interface Initial {
   categoryId: string;
   date: string;
   description: string;
+  // The form continues the stored draft, or may replace it. False when it was opened for a day
+  // the draft is not about: that draft then stays for the "+" button.
+  ownsDraft: boolean;
 }
 
-function initialState(transaction: TransactionWithRelations | undefined): Initial {
+function initialState(
+  transaction: TransactionWithRelations | undefined,
+  preset: EntryPreset | undefined,
+): Initial {
   if (transaction) {
     return {
       type: transaction.type === "income" ? "income" : "expense",
@@ -179,18 +196,27 @@ function initialState(transaction: TransactionWithRelations | undefined): Initia
       categoryId: transaction.category_id ?? "",
       date: transaction.date,
       description: transaction.description ?? "",
+      ownsDraft: false,
     };
   }
   const draft = readDraft();
-  if (draft) return { ...draft, walletTouched: !!draft.accountId };
+  // A draft about something else must not end up on the day (and tab) the user asked for
+  const draftFits =
+    !preset ||
+    (draft?.date === preset.date &&
+      draft.type === preset.type &&
+      (!preset.categoryId || draft.categoryId === preset.categoryId));
+  if (draft && draftFits) return { ...draft, walletTouched: !!draft.accountId, ownsDraft: true };
+  const type = preset?.type ?? "expense";
   return {
-    type: "expense",
+    type,
     amount: 0,
     accountId: "",
     walletTouched: false,
-    categoryId: readLastUsed().categoryIds?.expense ?? "",
-    date: todayWIB(),
+    categoryId: preset?.categoryId ?? readLastUsed().categoryIds?.[type] ?? "",
+    date: preset?.date ?? todayWIB(),
     description: "",
+    ownsDraft: !draft,
   };
 }
 
@@ -205,6 +231,7 @@ function FormBody({
   categoriesState = "ready",
   onRetry,
   transaction,
+  preset,
   onResumeDraft,
 }: Omit<TransactionFormSheetProps, "open"> & {
   ref: React.Ref<FormBodyHandle>;
@@ -217,7 +244,7 @@ function FormBody({
   const { data: favorites = [], isPending: favoritesLoading } = useFavoriteTransactions(!isEdit);
   const { data: usage = {}, isPending: usageLoading } = useCategoryUsage();
 
-  const [initial] = useState(() => initialState(transaction));
+  const [initial] = useState(() => initialState(transaction, preset));
   const [type, setType] = useState<EntryType>(initial.type);
   const [amount, setAmount] = useState(initial.amount);
   const [accountId, setAccountId] = useState(initial.accountId);
@@ -320,7 +347,7 @@ function FormBody({
             duration: 5000,
             action: onResumeDraft ? { label: "Lanjutkan", onClick: onResumeDraft } : undefined,
           });
-        } else {
+        } else if (initial.ownsDraft) {
           clearDraft();
         }
       }
@@ -403,7 +430,7 @@ function FormBody({
     createMutation.mutate(formData, {
       onSuccess: () => {
         if (selectedCategory) saveLastCategory(type, selectedCategory.id);
-        clearDraft();
+        if (initial.ownsDraft) clearDraft();
         if (addAnother) {
           // Keep type, wallet, category and date; clear amount and note
           setAmount(0);

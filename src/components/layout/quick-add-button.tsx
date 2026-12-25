@@ -4,7 +4,10 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Plus } from "lucide-react";
 import { TransactionFormDialog } from "@/app/(dashboard)/transactions/transaction-form-dialog";
-import type { LoadState } from "@/app/(dashboard)/transactions/transaction-form/transaction-form-sheet";
+import type {
+  EntryPreset,
+  LoadState,
+} from "@/app/(dashboard)/transactions/transaction-form/transaction-form-sheet";
 import { useAccounts } from "@/queries/accounts";
 import { useCategories, useCategoryUsage } from "@/queries/categories";
 import { useAccountLastUsed, useFavoriteTransactions } from "@/queries/transactions";
@@ -14,7 +17,10 @@ import { useAccountLastUsed, useFavoriteTransactions } from "@/queries/transacti
 // "Lanjutkan" on a saved draft all open this same drawer.
 
 interface QuickAddContextValue {
+  // Takes nothing: buttons pass it straight to onClick
   open: () => void;
+  // Date and type already filled in ("Catat untuk 9 Des" on the calendar)
+  openFor: (preset: EntryPreset) => void;
 }
 
 const QuickAddContext = createContext<QuickAddContextValue | null>(null);
@@ -38,10 +44,18 @@ const PRELOAD_DELAY_MS = 1000;
 
 export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  // Replaced on the next opening, not on closing: the form keeps it while it animates out
+  const [preset, setPreset] = useState<EntryPreset>();
   // Mounting the (closed) drawer loads its data
   const [preload, setPreload] = useState(false);
 
   function open() {
+    setPreset(undefined);
+    setIsOpen(true);
+  }
+
+  function openFor(next: EntryPreset) {
+    setPreset(next);
     setIsOpen(true);
   }
 
@@ -63,6 +77,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
       if (isTypingTarget(e.target)) return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       e.preventDefault();
+      setPreset(undefined);
       setIsOpen(true);
     }
     window.addEventListener("keydown", onKeyDown);
@@ -70,10 +85,10 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <QuickAddContext.Provider value={{ open }}>
+    <QuickAddContext.Provider value={{ open, openFor }}>
       {children}
       {(preload || isOpen) && (
-        <QuickAddDrawer open={isOpen} onClose={closeForm} onResume={open} />
+        <QuickAddDrawer open={isOpen} preset={preset} onClose={closeForm} onResume={open} />
       )}
     </QuickAddContext.Provider>
   );
@@ -84,10 +99,12 @@ const loadState = (query: { data: unknown; isError: boolean }): LoadState =>
 
 function QuickAddDrawer({
   open,
+  preset,
   onClose,
   onResume,
 }: {
   open: boolean;
+  preset: EntryPreset | undefined;
   onClose: () => void;
   onResume: () => void;
 }) {
@@ -101,6 +118,7 @@ function QuickAddDrawer({
   return (
     <TransactionFormDialog
       open={open}
+      preset={preset}
       onClose={onClose}
       accounts={accounts.data ?? []}
       categories={categories.data ?? []}
