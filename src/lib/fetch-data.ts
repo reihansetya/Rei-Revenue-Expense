@@ -6,6 +6,7 @@ export type DataResource =
   | "category-usage"
   | "favorites"
   | "account-last-used"
+  | "cycle-transactions"
   | "payday"
   | "dashboard";
 

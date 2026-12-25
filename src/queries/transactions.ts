@@ -124,6 +124,8 @@ function invalidateAfterTransactionChange(queryClient: ReturnType<typeof useQuer
 export const transactionKeys = {
   all: ["transactions"] as const,
   filtered: (filters: FilterState) => ["transactions", filters] as const,
+  // One payday cycle, for the calendar. A plain list, not pages like the ones above.
+  cycle: (start: string, end: string) => ["transactions", "cycle", start, end] as const,
 };
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
@@ -133,6 +135,7 @@ export const transactionKeys = {
 export function useTransactions(
   filters: FilterState,
   initialData?: TransactionWithRelations[],
+  enabled = true,
 ) {
   return useInfiniteQuery({
     queryKey: transactionKeys.filtered(filters),
@@ -148,6 +151,26 @@ export function useTransactions(
         : undefined,
     initialData: initialData && { pages: [initialData], pageParams: [0] },
     staleTime: 60 * 1000, // 1 menit
+    enabled,
+  });
+}
+
+// Every transaction of one payday cycle: the calendar's amounts and the list under it both
+// come from these rows. No range yet (payday still loading) = not fetched.
+export function useCycleTransactions(
+  range: { start: string; end: string } | undefined,
+  // Loaded with the page, for this same range
+  initial?: { transactions: TransactionWithRelations[]; loadedAt: number },
+) {
+  const { start = "", end = "" } = range ?? {};
+  return useQuery({
+    queryKey: transactionKeys.cycle(start, end),
+    queryFn: () =>
+      fetchData<TransactionWithRelations[]>("cycle-transactions", { from: start, to: end }),
+    initialData: initial?.transactions,
+    initialDataUpdatedAt: initial?.loadedAt,
+    staleTime: 60 * 1000, // 1 menit, like the dashboard
+    enabled: !!range,
   });
 }
 
@@ -209,18 +232,18 @@ export function useDeleteTransaction() {
       await queryClient.cancelQueries({ queryKey: transactionKeys.all });
 
       // Snapshot semua cached transaction queries untuk rollback
-      const previousQueries = queryClient.getQueriesData<TransactionPages>({
+      const previousQueries = queryClient.getQueriesData<TransactionPages | TransactionWithRelations[]>({
         queryKey: transactionKeys.all,
       });
 
-      // Optimistic update: hapus dari setiap halaman di semua cached queries
-      queryClient.setQueriesData<TransactionPages>(
+      // Optimistic update: hapus dari semua cached queries, daftar (per halaman) maupun kalender
+      const without = (rows: TransactionWithRelations[]) => rows.filter((t) => t.id !== id);
+      queryClient.setQueriesData<TransactionPages | TransactionWithRelations[]>(
         { queryKey: transactionKeys.all },
-        (old) =>
-          old && {
-            ...old,
-            pages: old.pages.map((page) => page.filter((t) => t.id !== id)),
-          },
+        (old) => {
+          if (!old) return old;
+          return Array.isArray(old) ? without(old) : { ...old, pages: old.pages.map(without) };
+        },
       );
 
       return { previousQueries };

@@ -140,6 +140,11 @@ export function isDateString(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
+/** A date that exists: "2026-02-31" has the right shape but is not one. */
+export function isRealDate(value: unknown): value is string {
+  return isDateString(value) && addDays(value, 0) === value;
+}
+
 /** Month of the cycle start, e.g. "Nov" for the cycle starting 28 Nov 2026. */
 export function cycleMonthLabel(start: string): string {
   return MONTHS_ID[parse(start)[1] - 1];
@@ -151,6 +156,18 @@ export type CategoryKind = "investasi" | "balancing" | "tagihan" | "jajan";
 export function categoryKind(name: string | null | undefined): CategoryKind {
   const key = (name ?? "").trim().toLowerCase();
   return key === "investasi" || key === "balancing" || key === "tagihan" ? key : "jajan";
+}
+
+export type FlowKind = "expense" | "income" | "investment";
+
+/**
+ * Where a transaction counts, on Beranda and in the transactions calendar alike:
+ * Investasi is kept apart from spending, Balancing counts like any other category.
+ */
+export function flowKind(type: string, categoryName: string | null | undefined): FlowKind | null {
+  if (type === "income") return "income";
+  if (type !== "expense") return null;
+  return categoryKind(categoryName) === "investasi" ? "investment" : "expense";
 }
 
 /** Short label for chart axes, e.g. "Nov 26" for the cycle starting 28 Nov 2026. */

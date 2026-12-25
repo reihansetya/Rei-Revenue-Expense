@@ -1,9 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Account, Bill, Category } from "@/types";
 import type { AssetHistory } from "./asset-history";
-import { addDays } from "./cycle";
+import { addDays, isRealDate } from "./cycle";
 import { todayWIB } from "./utils";
 import type { LastUsedByType } from "./wallet-order";
+import type { TransactionWithRelations } from "@/queries/transactions";
 
 // Server-side reads shared by the pages (through their actions.ts) and GET /api/data/*.
 // They throw on failure, so a failed read is never mistaken for "the user has none".
@@ -39,6 +40,36 @@ export async function loadCategories(supabase: SupabaseClient, userId: string): 
     .order("name", { ascending: true });
   if (error) fail("categories", error);
   return data;
+}
+
+const BATCH = 1000; // PostgREST returns at most 1000 rows per request
+
+/** Every income and expense from `from` to `to` (inclusive), newest first, for the calendar. */
+export async function loadTransactionsBetween(
+  supabase: SupabaseClient,
+  userId: string,
+  from: string | null,
+  to: string | null,
+): Promise<TransactionWithRelations[]> {
+  if (!isRealDate(from) || !isRealDate(to)) fail("transactions", `invalid range ${from} - ${to}`);
+
+  const rows: TransactionWithRelations[] = [];
+  for (;;) {
+    const { data, error } = await supabase
+      .from("transactions")
+      .select("*, accounts(name), categories(name, icon, color)")
+      .eq("user_id", userId)
+      .in("type", ["income", "expense"])
+      .gte("date", from)
+      .lte("date", to)
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(rows.length, rows.length + BATCH - 1);
+    if (error) fail("transactions", error);
+    rows.push(...data);
+    if (data.length < BATCH) return rows;
+  }
 }
 
 const USAGE_DAYS = 90;

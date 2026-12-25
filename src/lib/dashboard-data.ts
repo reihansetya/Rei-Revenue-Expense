@@ -1,13 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   addDays,
-  categoryKind,
   cycleEnd,
   cycleLabel,
   cycleMonthLabel,
   cycleShortRange,
   DEFAULT_PAYDAY,
   describeCycle,
+  flowKind,
   formatDateId,
   isDateString,
   isValidPayday,
@@ -65,8 +65,7 @@ export function buildDashboardData(raw: DashboardRpc, date: string, today: strin
   const categories = new Map(raw.categories.map((c) => [c.id, c]));
   const categoryOf = (row: DashboardRpc["daily"][number]) =>
     row.category_id ? categories.get(row.category_id) : undefined;
-  const isInvestment = (row: DashboardRpc["daily"][number]) =>
-    row.type === "expense" && categoryKind(categoryOf(row)?.name) === "investasi";
+  const flowOf = (row: DashboardRpc["daily"][number]) => flowKind(row.type, categoryOf(row)?.name);
   const rowsBetween = (from: string, to: string) =>
     raw.daily.filter((row) => row.date >= from && row.date <= to);
 
@@ -74,18 +73,12 @@ export function buildDashboardData(raw: DashboardRpc, date: string, today: strin
   // income = all income (Balancing included); expense = expenses except Investasi (Balancing included);
   // investment = expenses in the Investasi category, shown separately.
   function flowTotals(rows: DashboardRpc["daily"]) {
-    let income = 0;
-    let expense = 0;
-    let investment = 0;
+    const totals = { income: 0, expense: 0, investment: 0 };
     for (const row of rows) {
-      const amount = Number(row.amount);
-      if (row.type === "income") income += amount;
-      else if (row.type === "expense") {
-        if (isInvestment(row)) investment += amount;
-        else expense += amount;
-      }
+      const kind = flowOf(row);
+      if (kind) totals[kind] += Number(row.amount);
     }
-    return { income, expense, investment, net: income - expense - investment };
+    return { ...totals, net: totals.income - totals.expense - totals.investment };
   }
 
   // 1. Cycle totals
@@ -104,7 +97,7 @@ export function buildDashboardData(raw: DashboardRpc, date: string, today: strin
   for (const row of cycleRows) {
     if (row.type !== "expense") continue;
     const amount = Number(row.amount);
-    const investment = isInvestment(row);
+    const investment = flowOf(row) === "investment";
     const spending = categoryMap.get(row.category_id);
     if (spending) {
       spending.total += amount;

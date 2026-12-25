@@ -12,7 +12,17 @@ export function categoryTransactionsHref(categoryId: string, range: { start: str
   return `/transactions?${params}`;
 }
 
-// Link from the Beranda calendar to the transactions list of one day ("yyyy-MM-dd")
+// Link to the transactions calendar (phones), on one day or on the cycle that has the given
+// date; neither = the running cycle. Read back by resolveCalendar.
+export function calendarHref({ date, cycle }: { date?: string; cycle?: string } = {}) {
+  const params = new URLSearchParams({ view: "calendar" });
+  if (date) params.set("date", date);
+  else if (cycle) params.set("cycle", cycle);
+  return `/transactions?${params}`;
+}
+
+// Link from the Beranda calendar to the transactions list of one day ("yyyy-MM-dd"), for
+// desktop, which has no transactions calendar
 export function dayTransactionsHref(date: string) {
   const params = new URLSearchParams({ from: date, to: date });
   return `/transactions?${params}`;
@@ -23,6 +33,12 @@ export function dayCardLabel(date: string, today: string): string {
   if (date === today) return "Hari ini";
   if (date === addDays(today, -1)) return "Kemarin";
   return `${dayNameId(date)}, ${formatDateId(date, date.slice(0, 4) !== today.slice(0, 4))}`;
+}
+
+/** Head of the day under the calendar: "Kam, 24 Des" (year only if not this one) */
+export function shortDayLabel(date: string, today: string): string {
+  const withYear = date.slice(0, 4) !== today.slice(0, 4);
+  return `${dayNameId(date).slice(0, 3)}, ${formatDateId(date, withYear)}`;
 }
 
 /** When a transaction was recorded, on WIB time: "22 Des, 21.55" */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Account, Category } from "@/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,13 +10,15 @@ import { FormattedCurrency } from "@/components/ui/formatted-currency";
 import { TransactionFormDialog } from "./transaction-form-dialog";
 import { useQuickAdd } from "@/components/layout/quick-add-button";
 import { FilterBar, FilterState } from "./filter-bar";
-import { MobileToolbar } from "./mobile-toolbar";
+import { MobileToolbar, ToolbarActions } from "./mobile-toolbar";
 import { ActiveFilterChips } from "./active-filter-chips";
 import { FilterSheet } from "./filter-sheet";
 import { TransactionDayCard, type DayGroup } from "./transaction-day-card";
+import { TransactionCalendar, type InitialCalendar } from "./transaction-calendar";
 import { TransactionDetailSheet } from "./transaction-detail-sheet";
 import { DeleteTransactionDialog } from "./delete-transaction-dialog";
 import { DayCardsSkeleton, TransactionsListSkeleton } from "./transactions-skeleton";
+import { useIsDesktop } from "@/hooks/use-media-query";
 import { EMPTY_SELECTION, applySelection, filterChips, removeChip } from "@/lib/transaction-filter";
 import { format, parseISO, subDays } from "date-fns";
 import { todayWIB } from "@/lib/utils";
@@ -142,6 +145,7 @@ export function TransactionsList({
   categories,
   monthOptions,
   initialFilters,
+  initialCalendar,
 }: {
   initialTransactions?: TransactionWithRelations[];
   accounts: Account[];
@@ -149,7 +153,14 @@ export function TransactionsList({
   monthOptions: MonthOption[];
   // Set when opened from a dashboard category link; otherwise DEFAULT_FILTERS
   initialFilters?: FilterState;
+  // Set when opened on the calendar
+  initialCalendar?: InitialCalendar;
 }) {
+  // Phones only: ?view=calendar shows the calendar in place of the list. This component stays,
+  // so the list has its filters back afterwards and both share the sheets and dialogs below.
+  const wantsCalendar = useSearchParams().get("view") === "calendar";
+  const calendar = !useIsDesktop() && wantsCalendar;
+
   // Adding goes through the shared quick-add drawer (drafts, wallet order, N shortcut)
   const quickAdd = useQuickAdd();
   const [exporting, setExporting] = useState(false);
@@ -170,6 +181,7 @@ export function TransactionsList({
   } = useTransactions(
     currentFilters,
     currentFilters === DEFAULT_FILTERS ? initialTransactions : undefined,
+    !calendar,
   );
   const { mutate: deleteTransaction } = useDeleteTransaction();
   const transactions = data?.pages.flat() ?? [];
@@ -207,6 +219,11 @@ export function TransactionsList({
   function openEdit(transaction: TransactionWithRelations) {
     setEditingTransaction(transaction);
     setEditOpen(true);
+  }
+
+  function openDetail(transaction: TransactionWithRelations) {
+    setDetail(transaction);
+    setDetailOpen(true);
   }
 
   function askDelete(transaction: TransactionWithRelations) {
@@ -258,133 +275,147 @@ export function TransactionsList({
 
   return (
     <div className="flex flex-col gap-4 w-full overflow-hidden">
-      {/* Phones */}
-      <div className="flex flex-col gap-3 md:hidden">
-        <MobileToolbar
-          key={toolbarKey}
-          filters={currentFilters}
-          monthOptions={monthOptions}
-          activeCount={chips.length}
-          onSearch={(search) => updateFilters((prev) => ({ ...prev, search }))}
-          onPeriod={(period) => updateFilters((prev) => ({ ...prev, ...period }))}
-          onFilterClick={() => setFilterOpen(true)}
-          onAddClick={quickAdd.open}
-          onExportClick={handleExport}
-          exporting={exporting}
-        />
-        <ActiveFilterChips
-          chips={chips}
-          accounts={accounts}
-          onRemove={(chip) => updateFilters((prev) => removeChip(prev, chip, categories))}
-          onReset={() => updateFilters((prev) => applySelection(prev, EMPTY_SELECTION))}
-        />
-      </div>
-
-      {/* Desktop */}
-      <div className="hidden md:block">
-        <FilterBar
-          key={filterBarKey}
-          accounts={accounts}
-          categories={categories}
-          monthOptions={monthOptions}
-          initialFilters={currentFilters}
-          onFilterChange={handleFilterChange}
-          onAddClick={quickAdd.open}
-          onExportClick={handleExport}
-          exporting={exporting}
-        />
-      </div>
-
-      {/* Loading State */}
-      {isLoading ? (
-        <>
-          <DayCardsSkeleton className="md:hidden" />
-          <div className="hidden md:block">
-            <TransactionsListSkeleton count={5} />
+      {calendar ? (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-2xl font-bold tracking-tight max-[359px]:text-xl">Transaksi</h1>
+            <ToolbarActions calendar onAddClick={quickAdd.open} />
           </div>
-        </>
+          <TransactionCalendar
+            initial={initialCalendar}
+            categories={categories}
+            onOpen={openDetail}
+            onDelete={askDelete}
+          />
+        </div>
       ) : (
-        <div className="space-y-2">
-          {/* Phones: one card per day */}
+        <>
+          {/* Phones */}
           <div className="flex flex-col gap-3 md:hidden">
-            {groups.map((group, i) => (
-              <TransactionDayCard
-                key={group.date}
-                group={group}
-                complete={!hasNextPage || i < groups.length - 1}
-                onOpen={(transaction) => {
-                  setDetail(transaction);
-                  setDetailOpen(true);
-                }}
-                onDelete={askDelete}
-              />
-            ))}
+            <MobileToolbar
+              key={toolbarKey}
+              filters={currentFilters}
+              monthOptions={monthOptions}
+              activeCount={chips.length}
+              onSearch={(search) => updateFilters((prev) => ({ ...prev, search }))}
+              onPeriod={(period) => updateFilters((prev) => ({ ...prev, ...period }))}
+              onFilterClick={() => setFilterOpen(true)}
+              onAddClick={quickAdd.open}
+              onExportClick={handleExport}
+              exporting={exporting}
+            />
+            <ActiveFilterChips
+              chips={chips}
+              accounts={accounts}
+              onRemove={(chip) => updateFilters((prev) => removeChip(prev, chip, categories))}
+              onReset={() => updateFilters((prev) => applySelection(prev, EMPTY_SELECTION))}
+            />
           </div>
 
-          {groups.map((group) => (
-            <section key={group.date} className="space-y-2 max-md:hidden">
-              {/* Day header: label + that day's totals (only the loaded rows) */}
-              <div className="flex items-center justify-between gap-2 px-1 pt-2">
-                <h3 className="text-xs font-semibold text-muted-foreground">
-                  {dayLabel(group.date)}
-                </h3>
-                <div className="flex items-center gap-2 text-xs font-medium">
-                  {group.expense > 0 && (
-                    <FormattedCurrency
-                      amount={group.expense}
-                      showSign
-                      sign="-"
-                      className="text-rose-500"
-                    />
-                  )}
-                  {group.income > 0 && (
-                    <FormattedCurrency
-                      amount={group.income}
-                      showSign
-                      sign="+"
-                      className="text-emerald-500"
-                    />
-                  )}
-                </div>
+          {/* Desktop */}
+          <div className="hidden md:block">
+            <FilterBar
+              key={filterBarKey}
+              accounts={accounts}
+              categories={categories}
+              monthOptions={monthOptions}
+              initialFilters={currentFilters}
+              onFilterChange={handleFilterChange}
+              onAddClick={quickAdd.open}
+              onExportClick={handleExport}
+              exporting={exporting}
+            />
+          </div>
+
+          {/* Loading State */}
+          {isLoading ? (
+            <>
+              <DayCardsSkeleton className="md:hidden" />
+              <div className="hidden md:block">
+                <TransactionsListSkeleton count={5} />
+              </div>
+            </>
+          ) : (
+            <div className="space-y-2">
+              {/* Phones: one card per day */}
+              <div className="flex flex-col gap-3 md:hidden">
+                {groups.map((group, i) => (
+                  <TransactionDayCard
+                    key={group.date}
+                    group={group}
+                    complete={!hasNextPage || i < groups.length - 1}
+                    onOpen={openDetail}
+                    onDelete={askDelete}
+                  />
+                ))}
               </div>
 
-              {group.items.map((transaction) => (
-                <TransactionRow
-                  key={transaction.id}
-                  transaction={transaction}
-                  onEdit={() => openEdit(transaction)}
-                  onDelete={() => askDelete(transaction)}
-                />
+              {groups.map((group) => (
+                <section key={group.date} className="space-y-2 max-md:hidden">
+                  {/* Day header: label + that day's totals (only the loaded rows) */}
+                  <div className="flex items-center justify-between gap-2 px-1 pt-2">
+                    <h3 className="text-xs font-semibold text-muted-foreground">
+                      {dayLabel(group.date)}
+                    </h3>
+                    <div className="flex items-center gap-2 text-xs font-medium">
+                      {group.expense > 0 && (
+                        <FormattedCurrency
+                          amount={group.expense}
+                          showSign
+                          sign="-"
+                          className="text-rose-500"
+                        />
+                      )}
+                      {group.income > 0 && (
+                        <FormattedCurrency
+                          amount={group.income}
+                          showSign
+                          sign="+"
+                          className="text-emerald-500"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  {group.items.map((transaction) => (
+                    <TransactionRow
+                      key={transaction.id}
+                      transaction={transaction}
+                      onEdit={() => openEdit(transaction)}
+                      onDelete={() => askDelete(transaction)}
+                    />
+                  ))}
+                </section>
               ))}
-            </section>
-          ))}
 
-          {transactions.length === 0 && (
-            <div className="text-center py-12 text-muted-foreground">
-              <ReceiptText className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p>Tidak ada transaksi yang cocok atau ditemukan.</p>
+              {transactions.length === 0 && (
+                <div className="text-center py-12 text-muted-foreground">
+                  <ReceiptText className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p>Tidak ada transaksi yang cocok atau ditemukan.</p>
+                </div>
+              )}
+
+              {/* Paging: a full page means there may be more */}
+              {hasNextPage ? (
+                <div className="flex justify-center pt-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => fetchNextPage()}
+                    disabled={isFetchingNextPage}
+                  >
+                    {isFetchingNextPage ? "Memuat..." : "Muat lebih banyak"}
+                  </Button>
+                </div>
+              ) : (
+                transactions.length > 0 && (
+                  <p className="text-center text-xs text-muted-foreground pt-2">
+                    Menampilkan semua {transactions.length} transaksi
+                  </p>
+                )
+              )}
             </div>
           )}
-
-          {/* Paging: a full page means there may be more */}
-          {hasNextPage ? (
-            <div className="flex justify-center pt-2">
-              <Button
-                variant="outline"
-                onClick={() => fetchNextPage()}
-                disabled={isFetchingNextPage}
-              >
-                {isFetchingNextPage ? "Memuat..." : "Muat lebih banyak"}
-              </Button>
-            </div>
-          ) : (
-            transactions.length > 0 && (
-              <p className="text-center text-xs text-muted-foreground pt-2">
-                Menampilkan semua {transactions.length} transaksi
-              </p>
-            )
-          )}
-        </div>
+        </>
       )}
 
       <FilterSheet

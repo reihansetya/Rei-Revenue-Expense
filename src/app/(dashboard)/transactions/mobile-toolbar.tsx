@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  Calendar,
   CalendarDays,
   Check,
   ChevronDown,
   Download,
+  List,
   Loader2,
   Plus,
   Search,
@@ -19,6 +21,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { HideNominalToggle } from "@/components/ui/hide-nominal-toggle";
 import { formatDateId } from "@/lib/cycle";
+import { replaceSearchParams } from "@/lib/url";
+import { cn } from "@/lib/utils";
 import { DateRangePicker } from "./date-range-picker";
 import type { FilterState } from "./filter-bar";
 
@@ -28,6 +32,58 @@ const iconButton =
   "relative flex size-12 shrink-0 items-center justify-center rounded-[14px] border bg-card transition-colors active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50";
 
 type PeriodChange = Pick<FilterState, "period" | "customStartDate" | "customEndDate">;
+
+const views = [
+  { calendar: false, label: "Tampilan daftar", icon: List },
+  { calendar: true, label: "Tampilan kalender", icon: Calendar },
+];
+
+/** Phones, beside the page title: list or calendar, hide amounts, add */
+export function ToolbarActions({
+  calendar,
+  onAddClick,
+}: {
+  // The view on screen
+  calendar: boolean;
+  onAddClick: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-1.5 max-[359px]:gap-0.5">
+      <div role="group" aria-label="Tampilan" className="flex rounded-[13px] border bg-card p-0.5">
+        {views.map((view) => {
+          const active = view.calendar === calendar;
+          return (
+            <button
+              key={view.label}
+              type="button"
+              aria-label={view.label}
+              aria-pressed={active}
+              // In place: "back" leaves the page, whatever was looked at here
+              onClick={() => replaceSearchParams({ view: view.calendar ? "calendar" : null })}
+              className={cn(
+                "flex size-10 items-center justify-center rounded-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-[359px]:w-9",
+                active ? "bg-foreground text-background" : "text-muted-foreground",
+              )}
+            >
+              <view.icon className="size-[19px]" aria-hidden />
+            </button>
+          );
+        })}
+      </div>
+      <span className="flex [&_svg]:size-5 [&>button]:size-11 max-[359px]:[&>button]:w-9">
+        <HideNominalToggle />
+      </span>
+      <button
+        type="button"
+        onClick={onAddClick}
+        aria-label="Catat transaksi"
+        className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      >
+        <Plus className="size-6" aria-hidden />
+      </button>
+    </div>
+  );
+}
 
 /** Phones: page title with the period under it, hide amounts, add, search, filter, export */
 export function MobileToolbar({
@@ -119,17 +175,7 @@ export function MobileToolbar({
           </DropdownMenu>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 [&>button:first-child]:size-11 [&>button:first-child_svg]:size-5">
-          <HideNominalToggle />
-          <button
-            type="button"
-            onClick={onAddClick}
-            aria-label="Catat transaksi"
-            className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            <Plus className="size-6" aria-hidden />
-          </button>
-        </div>
+        <ToolbarActions calendar={false} onAddClick={onAddClick} />
       </div>
 
       <div className="flex gap-2">

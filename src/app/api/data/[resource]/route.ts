@@ -10,6 +10,7 @@ import {
   loadBills,
   loadCategories,
   loadCategoryUsage,
+  loadTransactionsBetween,
 } from "@/lib/read-data";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { getFrequentTransactions } from "@/lib/transaction-habits";
@@ -24,6 +25,8 @@ const LOADERS: Record<DataResource, Loader> = {
   "category-usage": loadCategoryUsage,
   favorites: (supabase, userId) => getFrequentTransactions(supabase, userId),
   "account-last-used": (supabase) => loadAccountLastUsed(supabase),
+  "cycle-transactions": (supabase, userId, params) =>
+    loadTransactionsBetween(supabase, userId, params.get("from"), params.get("to")),
   payday: loadPayday,
   dashboard: (supabase, _userId, params) =>
     loadDashboardData(supabase, params.get("date") ?? undefined),

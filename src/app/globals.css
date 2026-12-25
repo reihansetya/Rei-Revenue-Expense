@@ -84,6 +84,23 @@
   --flow-invest: #8b5cf6;
   --flow-invest-fg: #6d28d9;
   --flow-invest-soft: #ede9fe;
+  /* Transactions calendar, 1 (little) to 4 (a lot) per tab; --day-text-* on top is >= 4.5:1 */
+  --day-expense-1: #fee2e2;
+  --day-expense-2: #fca5a5;
+  --day-expense-3: #dc2626;
+  --day-expense-4: #7f1d1d;
+  --day-income-1: #dcfce7;
+  --day-income-2: #86efac;
+  --day-income-3: #15803d;
+  --day-income-4: #14532d;
+  --day-investment-1: #ede9fe;
+  --day-investment-2: #c4b5fd;
+  --day-investment-3: #7c3aed;
+  --day-investment-4: #4c1d95;
+  --day-text-1: #171717;
+  --day-text-2: #171717;
+  --day-text-3: #ffffff;
+  --day-text-4: #ffffff;
   /* Loading placeholders: opaque (some overlap), visible on cards and on muted strips */
   --skeleton: oklch(0.925 0 0);
   --skeleton-glow: oklch(0.975 0 0);
@@ -141,6 +158,23 @@
   --flow-invest: #a78bfa;
   --flow-invest-fg: #c4b5fd;
   --flow-invest-soft: #221b36;
+  /* From the calendar mockup; here more is lighter */
+  --day-expense-1: #2a161c;
+  --day-expense-2: #5a2030;
+  --day-expense-3: #a3344d;
+  --day-expense-4: #fb7185;
+  --day-income-1: #11261a;
+  --day-income-2: #184a2b;
+  --day-income-3: #1f7a42;
+  --day-income-4: #4ade80;
+  --day-investment-1: #1f1a33;
+  --day-investment-2: #3a2c69;
+  --day-investment-3: #6546b5;
+  --day-investment-4: #a78bfa;
+  --day-text-1: #fafafa;
+  --day-text-2: #fafafa;
+  --day-text-3: #fafafa;
+  --day-text-4: #0a0a0a;
   --skeleton: oklch(0.285 0 0);
   --skeleton-glow: oklch(0.38 0 0);
   --balance-cash: #fafafa;

@@ -1,9 +1,14 @@
 import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { todayWIB } from "@/lib/utils";
 import { isDateString } from "@/lib/cycle";
+import { loadPayday } from "@/lib/payday";
+import { loadTransactionsBetween } from "@/lib/read-data";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { resolveCalendar } from "@/lib/transaction-calendar";
 import { getAvailableMonths, getTransactions } from "./actions";
 import { getAccounts } from "../accounts/actions";
 import { getCategories } from "../categories/actions";
+import type { InitialCalendar } from "./transaction-calendar";
 import { TransactionsList } from "./transactions-list";
 import type { FilterState } from "./filter-bar";
 
@@ -15,10 +20,37 @@ function monthToPeriod(month: string | undefined, now: Date) {
   return month;
 }
 
+// The cycle the calendar opens on. Left out when it can't be loaded: the calendar then tries
+// again itself, and shows the error if that fails too.
+async function loadCalendar(params: {
+  date?: string;
+  cycle?: string;
+}): Promise<InitialCalendar | undefined> {
+  const supabase = await createClient();
+  const user = await getAuthUser(supabase);
+  if (!user) return undefined;
+  try {
+    const payday = await loadPayday(supabase, user.id);
+    const { start, end } = resolveCalendar(params, todayWIB(), payday);
+    const transactions = await loadTransactionsBetween(supabase, user.id, start, end);
+    return { payday, start, transactions, loadedAt: Date.now() };
+  } catch {
+    return undefined; // already logged
+  }
+}
+
 export default async function TransactionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; month?: string; from?: string; to?: string }>;
+  searchParams: Promise<{
+    category?: string;
+    month?: string;
+    from?: string;
+    to?: string;
+    view?: string;
+    date?: string;
+    cycle?: string;
+  }>;
 }) {
   // Fetch data statis (accounts, categories, monthOptions) di server
   // Transactions di-fetch client-side via TanStack Query untuk caching
@@ -26,23 +58,26 @@ export default async function TransactionsPage({
   // so the client does not wait for hydration + a second server round trip.
   // Must match the browser's "current month" filter, which is on WIB time
   const now = new Date(todayWIB());
-  const { category, month, from, to } = await searchParams;
+  const { category, month, from, to, view, date, cycle } = await searchParams;
   // ?from=&to= (a payday cycle from the dashboard) wins over ?month=
   const range = isDateString(from) && isDateString(to) && from <= to ? { from, to } : null;
   // Opened from a dashboard link (a category, or a day of the Beranda calendar):
   // the list fetches that filter itself
   const fromLink = !!category || !!range;
+  // Phones; the list then fetches itself once it is shown
+  const calendar = view === "calendar";
 
-  const [accounts, categories, monthOptions, initialTransactions] = await Promise.all([
+  const [accounts, categories, monthOptions, initialTransactions, initialCalendar] = await Promise.all([
     getAccounts(),
     getCategories(),
     getAvailableMonths(),
-    fromLink
+    fromLink || calendar
       ? undefined
       : getTransactions({
           startDate: format(startOfMonth(now), "yyyy-MM-dd"),
           endDate: format(endOfMonth(now), "yyyy-MM-dd"),
         }),
+    calendar ? loadCalendar({ date, cycle }) : undefined,
   ]);
 
   // Only the user's own categories are accepted from the URL
@@ -68,13 +103,15 @@ export default async function TransactionsPage({
       </div>
       <TransactionsList
         // Remount when the link filter changes (e.g. back to plain /transactions from the nav),
-        // since the list keeps its filters in state
+        // since the list keeps its filters in state. Not view, date and cycle: those change in
+        // place, and a save re-renders this page with them, which would drop the filters.
         key={`${category ?? ""}:${month ?? ""}:${from ?? ""}:${to ?? ""}`}
         accounts={accounts}
         categories={categories}
         monthOptions={monthOptions}
         initialTransactions={initialTransactions}
         initialFilters={initialFilters}
+        initialCalendar={initialCalendar}
       />
     </div>
   );
