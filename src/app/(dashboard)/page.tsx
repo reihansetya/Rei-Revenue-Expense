@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CycleNav } from "@/components/dashboard/cycle-nav";
 import { SafeToSpendHero, SafeToSpendHeroSkeleton } from "@/components/dashboard/safe-to-spend-hero";
 import { UpcomingBills } from "@/components/dashboard/upcoming-bills";
@@ -26,12 +26,17 @@ import { useDashboard } from "@/queries/dashboard";
 import { usePayday } from "@/queries/payday";
 import { useSafeToSpend } from "@/queries/safe-to-spend";
 import { cn, splitAccounts, sumBalance, todayWIB } from "@/lib/utils";
-import { describeCycle, shiftCycle } from "@/lib/cycle";
+import { describeCycle, getCycleRange, isRealDate, shiftCycle } from "@/lib/cycle";
+import { replaceSearchParams } from "@/lib/url";
 
 export default function DashboardPage() {
-  // One payday cycle at a time, same as the Siklus page and the budgets.
+  // One payday cycle at a time, same as the Siklus page and the budgets. In the URL, so "back"
+  // from a day or a category returns to it.
   // undefined = the running cycle: the server knows the user's payday
-  const [cycleStart, setCycleStart] = useState<string>();
+  const today = todayWIB();
+  const cycleParam = useSearchParams().get("cycle");
+  const cycleStart = isRealDate(cycleParam) && cycleParam <= today ? cycleParam : undefined;
+  const setCycleStart = (start: string | undefined) => replaceSearchParams({ cycle: start ?? null });
 
   // isPlaceholderData: still showing the previous cycle while the selected one loads
   const { data, isPlaceholderData, error } = useDashboard(cycleStart);
@@ -50,7 +55,6 @@ export default function DashboardPage() {
 
   // Each section shows as soon as its own data is in: the payday alone gives the cycle, the
   // wallets give the balance, and only the rest waits for the dashboard totals.
-  const today = todayWIB();
   const cycle = data?.cycle ?? (payday ? describeCycle(cycleStart ?? today, today, payday) : undefined);
 
   // Balances: allocated accounts (Dana Teralokasi) stay out of every total
@@ -202,8 +206,10 @@ function CycleNavigation({
   chosen: string | undefined; // undefined = the running cycle
   onChoose: (start: string | undefined) => void;
 }) {
-  // The chosen cycle, also while its data is still loading
-  const selected = chosen ?? cycle.currentStart;
+  // The chosen cycle, also while its data is still loading. The URL may hold any day in it, and
+  // a cycle start carries the payday as its day of the month.
+  const payday = Number(cycle.currentStart.slice(8, 10));
+  const selected = chosen ? getCycleRange(chosen, payday).start : cycle.currentStart;
   const goTo = (start: string) => onChoose(start === cycle.currentStart ? undefined : start);
   return (
     <CycleNav

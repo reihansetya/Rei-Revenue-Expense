@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { Nominal } from "@/components/ui/formatted-currency";
+import { useIsDesktop } from "@/hooks/use-media-query";
 import { dayNameId, isWeekend, weekdayMondayFirst } from "@/lib/cycle";
-import { dayTransactionsHref } from "@/lib/transactions";
+import { calendarHref, dayTransactionsHref } from "@/lib/transactions";
 import { cn } from "@/lib/utils";
 import { BerandaCard, BerandaCardHeader } from "./beranda-card";
 
@@ -25,8 +27,10 @@ interface DailySpendingCardProps {
 const WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 
 // Spending per day of the cycle as a calendar: Monday-first weeks, payday under its weekday.
-// A day with spending opens that day's transactions.
+// Phones: every day so far opens the transactions calendar on that day, also an empty one (to add
+// what was forgotten). Desktop has no such calendar: a day with spending opens its list.
 export function DailySpendingCard({ days }: DailySpendingCardProps) {
+  const isDesktop = useIsDesktop();
   // Average over finished days, payday left out (its monthly bills would skew it)
   const regular = days.filter((d) => d.isComplete && !d.isPayday);
   const average = regular.length > 0 ? regular.reduce((s, d) => s + d.expense, 0) / regular.length : null;
@@ -95,9 +99,9 @@ export function DailySpendingCard({ days }: DailySpendingCardProps) {
 
           return (
             <li key={d.date}>
-              {happened && d.expense > 0 ? (
+              {happened && (d.expense > 0 || !isDesktop) ? (
                 <Link
-                  href={dayTransactionsHref(d.date)}
+                  href={isDesktop ? dayTransactionsHref(d.date) : calendarHref({ date: d.date })}
                   className={cn(cellClass, "transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring")}
                   aria-label={`${name}${d.isToday ? " (hari ini)" : ""}: lihat transaksi`}
                 >
@@ -114,8 +118,20 @@ export function DailySpendingCard({ days }: DailySpendingCardProps) {
       </ol>
 
       <p className="text-[11px] text-muted-foreground">
-        Rata-rata tanpa hari gajian{days.length > 0 && ` (tanggal ${days[0].day})`} dan hari ini. Ketuk tanggal untuk lihat transaksinya.
+        Rata-rata tanpa hari gajian{days.length > 0 && ` (tanggal ${days[0].day})`} dan hari ini.
+        <span className="max-md:hidden"> Ketuk tanggal untuk lihat transaksinya.</span>
       </p>
+
+      {days.length > 0 && (
+        <Link
+          // The cycle on screen; the running one needs no date
+          href={calendarHref(days.some((d) => d.isToday) ? {} : { cycle: days[0].date })}
+          className="-mb-[18px] flex min-h-12 items-center justify-between gap-3 border-t text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+        >
+          Buka kalender transaksi
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+        </Link>
+      )}
     </BerandaCard>
   );
 }
